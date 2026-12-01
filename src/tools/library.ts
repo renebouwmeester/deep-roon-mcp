@@ -231,14 +231,18 @@ export function registerLibraryTools(server: McpServer): void {
     annotations: CHANGES,
   }, ({ name, keys, remove, create, confirm, profile: p }) => run(() => asProfile(p, () => tg.tagAlbums(name, keys, { remove, create, confirm: confirm === true }))));
 
-  const flagValue = z.union([z.boolean(), z.literal('clear')]).optional();
+  // One plain string enum (1 Dec 2026, the first user: "Invalid input at bootleg"): with an anyOf of boolean | "clear" his
+  // client sent "true" as a string. on/off/clear is what's advertised; true/false, as boolean or string, are still taken.
+  const flagValue = z.preprocess((v) => (v === true || v === 'true' ? 'on' : v === false || v === 'false' ? 'off' : typeof v === 'string' ? v.trim().toLowerCase() : v),
+    z.enum(['on', 'off', 'clear'])).optional().describe('"on", "off", or "clear" (back to Roon\'s own metadata).');
+  const asFlag = (v: 'on' | 'off' | 'clear' | undefined) => (v === undefined ? undefined : v === 'clear' ? 'clear' as const : v === 'on');
   server.registerTool('roon_album_flags', {
     title: 'Album flags',
-    description: 'Set Roon\'s yes/no flags on albums (album `keys`, up to 500): `bootleg`, `live`, `compilation`, `explicit`, `hidden` — each `true`, `false`, or `"clear"` (drop the user\'s own setting, so Roon\'s metadata decides again). `hidden: true` hides an album from the library views. Changes the library: first show the user the list of albums and the flags, and pass `confirm: true` only after they agreed. Every album is read back.',
+    description: 'Set Roon\'s yes/no flags on albums (album `keys`, up to 500): `bootleg`, `live`, `compilation`, `explicit`, `hidden` — each `"on"`, `"off"`, or `"clear"` (drop the user\'s own setting, so Roon\'s metadata decides again). `hidden: true` hides an album from the library views. Changes the library: first show the user the list of albums and the flags, and pass `confirm: true` only after they agreed. Every album is read back.',
     inputSchema: { keys: z.array(z.string()).min(1).max(500), bootleg: flagValue, live: flagValue, compilation: flagValue, explicit: flagValue, hidden: flagValue,
-                   confirm: z.boolean().describe('true only after the user agreed to these albums and these flags.') },
+                   confirm: z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : v), z.boolean()).describe('true only after the user agreed to these albums and these flags.') },
     annotations: CHANGES,
-  }, ({ keys, bootleg, live, compilation, explicit, hidden, confirm }) => run(() => fl.setAlbumFlags(keys, { bootleg, live, compilation, explicit, hidden }, confirm === true)));
+  }, ({ keys, bootleg, live, compilation, explicit, hidden, confirm }) => run(() => fl.setAlbumFlags(keys, { bootleg: asFlag(bootleg), live: asFlag(live), compilation: asFlag(compilation), explicit: asFlag(explicit), hidden: asFlag(hidden) }, confirm === true)));
 
   server.registerTool('roon_tag_delete', {
     title: 'Delete a tag',
