@@ -22,7 +22,7 @@ server of its own and sends nothing anywhere else. What you ask goes to your MCP
 
 ## Status
 
-Version 0.5: sixty-eight tools (sixty with a read-only library; seventy-two with playlist editing on). Qobuz, TIDAL or both — whatever is signed in on your Core.
+Version 0.5: sixty-nine tools (sixty with a read-only library; seventy-three with playlist editing on). Qobuz, TIDAL or both — whatever is signed in on your Core.
 
 **Reading** — changes nothing in Roon:
 
@@ -89,11 +89,11 @@ Version 0.5: sixty-eight tools (sixty with a read-only library; seventy-two with
 
 **Changing your library or sound** — only on your request; each one reads the result back and says if Roon didn't follow.
 
-> **A word of care.** These eight tools write into your Core's library and settings through Roon's *internal* protocol —
+> **A word of care.** These nine tools write into your Core's library and settings through Roon's *internal* protocol —
 > the same wiring Roon's own apps use, but not an API Roon Labs supports for others. Deep Roon is careful with it (one
-> change at a time, read back; only tagging takes a list of albums, and asks for `confirm`), but a Roon update can change that wiring under it. **Keep a recent backup
+> change at a time, read back; only tagging and album flags take a list of albums, and ask for `confirm`), but a Roon update can change that wiring under it. **Keep a recent backup
 > of your Roon database** (Roon › Settings › Backups) before you let an assistant change things — and if you only want to
-> ask and listen, switch on **Read-only library** below: then these eight tools aren't there at all.
+> ask and listen, switch on **Read-only library** below: then these nine tools aren't there at all.
 
 
 | Tool | What it does |
@@ -103,6 +103,7 @@ Version 0.5: sixty-eight tools (sixty with a read-only library; seventy-two with
 | `roon_library_add` | A Qobuz or TIDAL album into your library |
 | `roon_tag_albums` | Albums into a tag (or out of it); `create` makes the tag — you see the list first, then `confirm` |
 | `roon_tag_delete` | A tag away (its albums stay), with `confirm` |
+| `roon_album_flags` | Bootleg, live, compilation, explicit or hidden on a list of albums — on, off, or back to Roon's own metadata; you see the list first, then `confirm` |
 | `roon_playlist_create` | A new playlist from tracks |
 | `roon_dsp_set` | MUSE on or off, one part on or off, or a preset |
 | `roon_radio_favorite` | A station into My Live Radio, or out of it |
@@ -138,7 +139,7 @@ The settings (Claude Desktop › Settings › Extensions › Deep Roon MCP):
 | Setting | What it does |
 |---|---|
 | Roon Core address | Empty: found on your network. Fill in the Core's address for another subnet or a private VPN (Tailscale) |
-| Essentials only | Seventeen tools instead of sixty-one, for small models |
+| Essentials only | Seventeen tools instead of sixty-nine, for small models |
 | Use Roon's internal protocol | Off: only the official API — zones, playback, volume, grouping; no search, reviews, Focus or history |
 | Read-only library | On: Deep Roon never changes your library — no playlists, hearts, Listen Later, library additions or DSP. Playing still works |
 | Edit existing playlists | Experimental, off by default. On: the four playlist edits above |

@@ -23,6 +23,9 @@ import { BinaryReader } from './reader';
 import { readFlexLong } from './flex';
 
 /** A field for a populated by-value struct argument. */
+/** The yes/no album flags Library::Edit can set (AlbumEdit members). IsPick is Roon's (AllMusic's) own and stays out. */
+export type AlbumFlag = 'IsBootleg' | 'IsLive' | 'IsCompilation' | 'ContainsExplicitContent' | 'IsUserHidden';
+
 export interface StructField {
   name: string;
   propType: PropertyType;
@@ -520,6 +523,32 @@ export class RoonClient {
 
   // Geen schrijfkant voor albumgegevens (René, 26 okt 2026): editAlbum (titel, waardering, genres, labels via
   // Library::Edit) is eruit — er hing geen tool aan, en wat er niet in staat kan ook niet per ongeluk aangesloten worden.
+  // One exception since 1 Dec 2026: the yes/no flags below (forum: "mark my bootlegs"). Titles, credits, genres and the
+  // rest stay out of reach.
+
+  /**
+   * Set or clear yes/no flags on albums with one Library::Edit (LibraryEdit.Albums = IList<AlbumEdit>, each with its
+   * AlbumId and an EditOptionalVal<bool> per flag). `true`/`false` writes a local edit; `'clear'` sets ClearEdits, so the
+   * album follows Roon's metadata again. The wrapper needs its full five-member schema (struct-schemas): with only
+   * EditValue defined, the Core never answered (Oct 2026). Proven live 1 Dec 2026 (IsBootleg, IsLive).
+   */
+  editAlbumFlags(edits: { albumId: bigint; flags: Partial<Record<AlbumFlag, boolean | 'clear'>> }[]): Promise<CallResult> {
+    const A = 'Sooloos.Broker.Api.AlbumEdit', L = 'Sooloos.Broker.Api.LibraryEdit', B = 'Sooloos.Broker.Api.EditOptionalVal<bool>';
+    const items = edits.map(({ albumId, flags }) => {
+      const fields: StructField[] = [{ name: `long ${A}::AlbumId`, propType: PropertyType.Long, value: new BinaryWriter().long(albumId).toBuffer() }];
+      for (const [flag, v] of Object.entries(flags) as [AlbumFlag, boolean | 'clear'][]) {
+        const wrapper = v === 'clear'
+          ? this.structArg(B, [{ name: 'ClearEdits', propType: PropertyType.Bool, value: new BinaryWriter().boolean(true).toBuffer() }])
+          : this.structArg(B, [{ name: 'EditValue', propType: PropertyType.NullableBool, value: new BinaryWriter().optionalBoolean(v).toBuffer() }]);
+        fields.push({ name: `${B} ${A}::${flag}`, propType: PropertyType.Object, value: wrapper });
+      }
+      return this.structArg(A, fields);
+    });
+    const blob = new BinaryWriter().flexInt(items.length).bytes(Buffer.concat(items)).toBuffer();
+    const edit = this.structArg(L, [{ name: `System.Collections.Generic.IList<${A}> ${L}::Albums`, propType: PropertyType.LengthPrefixed,
+      value: new BinaryWriter().integer(blob.length).bytes(blob).toBuffer() }]);
+    return this.call('Library', 'Edit', [{ type: 'LibraryEdit', name: 'edit' }, { type: 'ResultCallback', name: 'cb' }], edit, this.serviceOid('Library'));
+  }
 
   /** AlbumLite::AlbumId (the long id favoriteAlbum keys on). */
   albumIdOf(album: RoonObject): bigint | undefined {
@@ -551,6 +580,7 @@ export interface AlbumEditInfo {
   type: EditField<number>;
   isCompilation: EditField<boolean>;
   isLive: EditField<boolean>;
+  isBootleg: EditField<boolean>;
   isPick: EditField<boolean>;
   containsExplicitContent: EditField<boolean>;
   isUserHidden: EditField<boolean>;
@@ -599,6 +629,7 @@ function parseAlbumEditInfo(decoded: Record<string, unknown>): AlbumEditInfo {
     type: editField<number>(decoded, 'Type'),
     isCompilation: editField<boolean>(decoded, 'IsCompilation'),
     isLive: editField<boolean>(decoded, 'IsLive'),
+    isBootleg: editField<boolean>(decoded, 'IsBootleg'),
     isPick: editField<boolean>(decoded, 'IsPick'),
     containsExplicitContent: editField<boolean>(decoded, 'ContainsExplicitContent'),
     isUserHidden: editField<boolean>(decoded, 'IsUserHidden'),

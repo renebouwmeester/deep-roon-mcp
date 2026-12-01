@@ -267,7 +267,7 @@ export async function album(key: string, withCredits: boolean, withFileTags = fa
     if (released) out.released = released; if (edition && edition !== released) out.this_release = edition;
     const version = field(al, 'Version'); if (typeof version === 'string' && version) out.version = version;
     for (const [k, name] of [['CatalogNumber', 'catalogue_number'], ['ProductCode', 'barcode'], ['Country', 'country']]) { const w = field(A, k); if (typeof w === 'string' && w) out[name] = w; }
-    for (const [k, name] of [['IsLive', 'live'], ['IsCompilation', 'compilation'], ['IsPick', 'roon_pick']]) if (field(al, k) === true) out[name] = true;
+    for (const [k, name] of [['IsLive', 'live'], ['IsBootleg', 'bootleg'], ['IsCompilation', 'compilation'], ['IsPick', 'roon_pick']]) if (field(al, k) === true) out[name] = true;
     // Identification (19 Nov 2026, forum (J): "the release Roon matched"): Roon's own id of the metadata album it matched (and
     // AllMusic's, when that's the source). A MusicBrainz id isn't in what the protocol returns.
     out.identified = field(al, 'IsIdentified') === true;
