@@ -7,7 +7,7 @@ import { BinaryWriter } from '../intern/proto/writer';
 import { formatMethodSignature } from '../intern/catalog/signature';
 import { structSchema } from '../intern/generated/struct-schemas';
 import { withCore, RoonError } from '../core/session';
-import { ALBUM_TYPES, Any, C, albumRow, duration, field, imageKeys, items, obj, resultRow, short, untilField, untilLoaded, wait, yearOf } from './graph';
+import { ALBUM_TYPES, Any, C, albumRow, clean, duration, field, imageKeys, items, obj, resultRow, short, untilField, untilLoaded, wait, yearOf } from './graph';
 import { choose, entityText } from './library';
 import { chooseLocations, locationName, type LocationInfo } from './locations';
 
@@ -47,11 +47,11 @@ const english = (): Member => text('UiLanguage', 'en');
 
 /** A virtual query: the page doesn't come in the query itself but as fresh VirtualQueryElement<…> objects in the graph,
  *  in order, each with Data → the item. Page and query are released again; `offset` rounds down to a page boundary. */
-async function virtualQuery(c: C, kind: 'Album' | 'Track' | 'Performer' | 'Work', members: Member[], limit: number, offset: number, row: (o: Any) => Any) {
+async function virtualQuery(c: C, kind: 'Album' | 'Track' | 'Performer' | 'Work', members: Member[], limit: number, offset: number, row: (o: Any) => Any, maxPage = 100) {
   const schema = structSchema(`Sooloos.Broker.Api.${kind}QueryCriteria`) ?? [];
   const missing = members.find((f) => !schema.some((m) => m.shortName === f.name));
   if (missing) throw new RoonError(`The filter ${missing.name} doesn't exist for ${kind.toLowerCase()}s in this Roon version`, 'invalid');
-  const size = Math.min(Math.max(1, limit), 100), page = Math.floor(Math.max(0, offset) / size);
+  const size = Math.min(Math.max(1, limit), maxPage), page = Math.floor(Math.max(0, offset) / size);
   const criteria = c.structArg(`Sooloos.Broker.Api.${kind}QueryCriteria`, [english(), ...members]);
   const params = c.structArg('Sooloos.Broker.Api.VirtualQueryParameters', [{ name: 'PageSize', propType: 0, value: new BinaryWriter().integer(size).toBuffer() }]);
   const res = await c.call('Library', `Virtual${kind}Query`,
@@ -69,7 +69,7 @@ async function virtualQuery(c: C, kind: 'Album' | 'Track' | 'Performer' | 'Work'
     if (!expected) return { total, offset: page * size, rows: [] as Any[] };
     const before = new Set(c.graph.objects.keys());
     await c.call(type, 'RetainPage', pageParams, buildArgs([Arg.int(page)]), qoid);
-    const end = Date.now() + 4000; let found: Any[] = [];
+    const end = Date.now() + (size > 100 ? 12_000 : 4000); let found: Any[] = [];
     while (Date.now() < end) {
       found = [...c.graph.objects.entries()].filter(([k, o]) => !before.has(k) && /VirtualQueryElement</.test(o.typeName)).map(([, o]) => obj(c, field(o, 'Data')));
       if (found.length >= expected && found.every(loaded)) break;
@@ -218,11 +218,15 @@ export async function toplevelGenres(c: C): Promise<Set<string>> {
   return new Set(names);
 }
 
-export async function library(f: Filters, sort: string | undefined, ascending: boolean | undefined, limit: number, offset: number) {
+/** `compact` (2 Dec 2026, a forum user: tagging 2,800 bootlegs "burnt 86% of a pristine 5-hour token window"): rows with only
+ *  key, title and artist, and pages of up to 500 — for bulk work that only needs the keys. */
+export async function library(f: Filters, sort: string | undefined, ascending: boolean | undefined, limit: number, offset: number, compact = false) {
   return withCore(async (c) => {
     const { members, matched } = await focusMembers(c, f);
     members.push(...ordering(c, 'Album', ALBUM_ORDER, sort, ascending, ['added', 'released', 'most_played', 'popular']));   // newest first (13 Oct 2026)
-    const out = await virtualQuery(c, 'Album', members, limit, offset, (o) => albumRow(c, o));
+    const out = compact
+      ? await virtualQuery(c, 'Album', members, limit, offset, (o) => ({ key: String(field(o, 'AlbumId') ?? ''), title: field(o, 'Title'), artist: clean(field(o, 'PerformedBy')) }), 500)
+      : await virtualQuery(c, 'Album', members, limit, offset, (o) => albumRow(c, o));
     return { ...out, matched };
   });
 }

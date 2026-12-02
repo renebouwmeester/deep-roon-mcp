@@ -50,10 +50,12 @@ export function registerLibraryTools(server: McpServer): void {
   // ---- Focus ----
   server.registerTool('roon_library', {
     title: 'Library (Focus)',
-    description: 'The user\'s Roon LIBRARY — the albums they own or added — filtered and sorted with Roon\'s Focus. Filters combine freely: `min_stars` (Roon\'s editorial album rating; 5 = only five-star albums — THE tool for "five-star albums in my library"), `genre`, `label`, `artist`, `composer`, `producer` (and `exclude_producer`: "ECM albums Manfred Eicher did NOT produce"), `year_from` / `year_to`, `hires`, `live`, `compilation`, `picks`, `album_type` / `exclude_album_type` (main, single, ep, compilation, soundtrack, show), `bootleg`, `identified` (false = the albums Roon could not identify), `text`, `favorites`, `played_within_days` / `not_played_within_days` / `added_within_days`. `sort`: artist (default), added, released, most_played, title, popular, random — `random` is the way to "pick something from my library"; `ascending` flips a sort. `total` counts all matches; `offset` pages. Rows carry stars, year, format and a `key` for roon_play / roon_album. `matched` says which artist, composer or producer a name became.',
-    inputSchema: { ...FOCUS, sort: z.enum(['artist', 'added', 'released', 'most_played', 'title', 'popular', 'random']).optional(), ascending: z.boolean().optional(), limit: limit(100, 50), offset },
+    description: 'The user\'s Roon LIBRARY — the albums they own or added — filtered and sorted with Roon\'s Focus. Filters combine freely: `min_stars` (Roon\'s editorial album rating; 5 = only five-star albums — THE tool for "five-star albums in my library"), `genre`, `label`, `artist`, `composer`, `producer` (and `exclude_producer`: "ECM albums Manfred Eicher did NOT produce"), `year_from` / `year_to`, `hires`, `live`, `compilation`, `picks`, `album_type` / `exclude_album_type` (main, single, ep, compilation, soundtrack, show), `bootleg`, `identified` (false = the albums Roon could not identify), `text`, `favorites`, `played_within_days` / `not_played_within_days` / `added_within_days`. `sort`: artist (default), added, released, most_played, title, popular, random — `random` is the way to "pick something from my library"; `ascending` flips a sort. `total` counts all matches; `offset` pages. Rows carry stars, year, format and a `key` for roon_play / roon_album; `compact` gives only key, title and artist, up to 500 at a time — use it to collect keys for roon_tag_albums or roon_album_flags. `matched` says which artist, composer or producer a name became.',
+    inputSchema: { ...FOCUS, sort: z.enum(['artist', 'added', 'released', 'most_played', 'title', 'popular', 'random']).optional(), ascending: z.boolean().optional(),
+                   limit: z.number().int().min(1).max(500).optional().describe('How many (default 50; at most 100, or 500 with compact).'), offset,
+                   compact: z.boolean().optional().describe('Rows with only key, title and artist, up to 500 per page — for bulk work (tagging, flags) that only needs the keys. Saves a lot of reading.') },
     annotations: READ,
-  }, ({ sort, ascending, limit: n, offset: o, ...f }) => run(() => fc.library(filters(f), sort, ascending, n ?? 50, o ?? 0)));
+  }, ({ sort, ascending, limit: n, offset: o, compact, ...f }) => run(() => fc.library(filters(f), sort, ascending, Math.min(n ?? 50, compact ? 500 : 100), o ?? 0, compact === true)));
 
   server.registerTool('roon_focus', {
     title: 'Focus panel',
@@ -238,11 +240,12 @@ export function registerLibraryTools(server: McpServer): void {
   const asFlag = (v: 'on' | 'off' | 'clear' | undefined) => (v === undefined ? undefined : v === 'clear' ? 'clear' as const : v === 'on');
   server.registerTool('roon_album_flags', {
     title: 'Album flags',
-    description: 'Set Roon\'s yes/no flags on albums (album `keys`, up to 500): `bootleg`, `live`, `compilation`, `explicit`, `hidden` — each `"on"`, `"off"`, or `"clear"` (drop the user\'s own setting, so Roon\'s metadata decides again). `hidden: true` hides an album from the library views. Changes the library: first show the user the list of albums and the flags, and pass `confirm: true` only after they agreed. Every album is read back.',
+    description: 'Set Roon\'s yes/no flags on albums (album `keys`, up to 500): `bootleg`, `live`, `compilation`, `explicit`, `hidden` — each `"on"`, `"off"`, or `"clear"` (drop the user\'s own setting, so Roon\'s metadata decides again). `hidden: true` hides an album from the library views. Changes the library: first show the user the list of albums and the flags, and pass `confirm: true` only after they agreed. Every album is read back; above 20 albums the answer gives the counts and only the albums that did not come through.',
     inputSchema: { keys: z.array(z.string()).min(1).max(500), bootleg: flagValue, live: flagValue, compilation: flagValue, explicit: flagValue, hidden: flagValue,
-                   confirm: z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : v), z.boolean()).describe('true only after the user agreed to these albums and these flags.') },
+                   confirm: z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : v), z.boolean()).describe('true only after the user agreed to these albums and these flags.'),
+                   details: z.boolean().optional().describe('Every album in the answer; by default above 20 albums only the counts and the ones that did not come through.') },
     annotations: CHANGES,
-  }, ({ keys, bootleg, live, compilation, explicit, hidden, confirm }) => run(() => fl.setAlbumFlags(keys, { bootleg: asFlag(bootleg), live: asFlag(live), compilation: asFlag(compilation), explicit: asFlag(explicit), hidden: asFlag(hidden) }, confirm === true)));
+  }, ({ keys, bootleg, live, compilation, explicit, hidden, confirm, details }) => run(() => fl.setAlbumFlags(keys, { bootleg: asFlag(bootleg), live: asFlag(live), compilation: asFlag(compilation), explicit: asFlag(explicit), hidden: asFlag(hidden) }, confirm === true, details === true)));
 
   server.registerTool('roon_tag_delete', {
     title: 'Delete a tag',
