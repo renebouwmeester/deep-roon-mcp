@@ -63,12 +63,18 @@ async function virtualQuery(c: C, kind: 'Album' | 'Track' | 'Performer' | 'Work'
   const qoid = v.$ref, type = `Virtual${kind}LiteQuery`;
   const pageParams = [{ type: 'int', name: 'pagen' }, { type: 'ResultCallback', name: 'cb' }];
   const loaded = (o: Any) => o && (field(o, 'Title') !== undefined || field(o, 'Name') !== undefined);
+  // Release a page only after a retain the Core confirmed, exactly once (Arthur's object-lifetime notes, v0.2.0, Dec 2026):
+  // releasing a page that was never retained corrupts the Core's page refcounts, which is worse than leaking one — a lost
+  // release is reaped when the connection closes anyway.
+  let retained = false;
   try {
     const total = field(c.graph.getObject(qoid), 'Count') ?? 0;
     const expected = Math.max(0, Math.min(size, total - page * size));
     if (!expected) return { total, offset: page * size, rows: [] as Any[] };
     const before = new Set(c.graph.objects.keys());
-    await c.call(type, 'RetainPage', pageParams, buildArgs([Arg.int(page)]), qoid);
+    const kept = await c.call(type, 'RetainPage', pageParams, buildArgs([Arg.int(page)]), qoid);
+    if (!kept.success) throw new RoonError(`Roon refused the ${kind.toLowerCase()} page (${kept.status})`);
+    retained = true;
     const end = Date.now() + (size > 100 ? 12_000 : 4000); let found: Any[] = [];
     while (Date.now() < end) {
       found = [...c.graph.objects.entries()].filter(([k, o]) => !before.has(k) && /VirtualQueryElement</.test(o.typeName)).map(([, o]) => obj(c, field(o, 'Data')));
@@ -77,7 +83,7 @@ async function virtualQuery(c: C, kind: 'Album' | 'Track' | 'Performer' | 'Work'
     }
     return { total, offset: page * size, rows: found.filter(loaded).map(row) };
   } finally {
-    try { c.remoting.callMethodNoReply(qoid, formatMethodSignature(type, 'ReleasePage', pageParams), buildArgs([Arg.int(page)])); } catch { /* released already */ }
+    if (retained) try { c.remoting.callMethodNoReply(qoid, formatMethodSignature(type, 'ReleasePage', pageParams), buildArgs([Arg.int(page)])); } catch { /* released already */ }
     try { c.remoting.callMethodNoReply(qoid, formatMethodSignature(type, 'Dispose', []), Buffer.alloc(0)); } catch { /* disposed already */ }
   }
 }
