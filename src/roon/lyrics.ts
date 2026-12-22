@@ -13,7 +13,7 @@ export const seconds = (t: unknown): number | undefined => (typeof t === 'string
 
 /** Roon's Lyrics struct { Text, LRC, Author, Publisher } as the tool returns it; undefined when it holds no words. */
 export function lyricsOf(d: Any): { synced: boolean; text?: string; lrc?: string; author?: string; publisher?: string } | undefined {
-  const s = (n: string) => { const v = field(d, n); return typeof v === 'string' && v.trim() ? v : undefined; };
+  const s = (n: string) => { const v = field(d, n); return typeof v === 'string' && v.trim() ? v.replace(/\r\n?/g, '\n') : undefined; }; // Roon sends Windows line endings
   const text = s('Text'), lrc = s('LRC');
   if (!text && !lrc) return undefined;
   return { synced: /^\s*\[\d+:\d+/m.test(lrc ?? ''), text, lrc, author: s('Author'), publisher: s('Publisher') };
