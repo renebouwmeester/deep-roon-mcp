@@ -5,6 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as lib from '../roon/library';
 import * as hist from '../roon/history';
 import * as zn from '../roon/zones';
+import * as lyr from '../roon/lyrics';
 import * as rd from '../roon/radio';
 import * as off from '../core/officialtools';
 import { run } from './run';
@@ -102,6 +103,16 @@ export function registerReadTools(server: McpServer, internal = true): void {
     },
     annotations: READ,
   }, ({ zone, points, raw }) => run(() => zn.waveform(zone, points ?? 100, raw === true)));
+
+  reg('roon_lyrics', {
+    title: 'Lyrics',
+    description: 'The lyrics Roon has for a track, by `track_key` (from roon_now_playing, roon_queue, roon_search ...) or for what plays in a `zone`. `lyrics` holds `text` (plain) and, when Roon has them timed, `lrc` with `synced: true` (LRC: a [mm:ss.xx] time before each line), plus `author` and `publisher` when known; `lyrics: null` when Roon has none — say so, never fill them in from memory or another source. With a `zone` it also gives the `position` (and `position_seconds`), to start at the right line. Meant for a display that scrolls along: fetch once per track, when the `track_key` in roon_now_playing changes, and keep the time from its `position`. In a conversation, talk about the lyrics or point to a line rather than printing them in full: they are under copyright.',
+    inputSchema: {
+      track_key: z.string().regex(/^\d+$/).optional().describe('The key of a track. Give this or `zone`.'),
+      zone: z.string().min(1).optional().describe('A zone, by (part of) its name: the track that plays there.'),
+    },
+    annotations: READ,
+  }, ({ track_key, zone }) => run(() => lyr.lyrics(track_key, zone)));
 
   reg('roon_now_playing', {
     title: 'Now playing in Roon',

@@ -22,7 +22,7 @@ export interface Filters {
   identified?: boolean;
   exclude_producer?: string;   // 19 Nov 2026, René: "which ECM albums did Manfred Eicher NOT produce" — Roon's ExcludeProduction   // 19 Nov 2026, forum (J): Roon's Identified / Unidentified filter — false lists the unidentified albums
 }
-interface Member { name: string; propType: number; value: Buffer }
+export interface Member { name: string; propType: number; value: Buffer }
 /** "main release", "EP", "singles" … → Roon's AlbumType number (-1: unknown name). */
 function albumTypeOf(x: string): number {
   const k = x.toLowerCase().replace(/releases?|s$/g, '').replace(/[^a-z]/g, '');
@@ -41,13 +41,13 @@ const refList = (xs: bigint[]) => { const w = new BinaryWriter().flexInt(xs.leng
 const maybeInt = (n: number) => new BinaryWriter().boolean(true).integer(n).toBuffer();
 const dateValue = (y: number, m: number, d: number) => { const b = new BinaryWriter().flexInt((y << 16) | (m << 8) | d).toBuffer(); return new BinaryWriter().integer(b.length).bytes(b).toBuffer(); };
 const yes = (name: string): Member => ({ name, propType: 2, value: new BinaryWriter().boolean(true).toBuffer() });
-const text = (name: string, t: string): Member => ({ name, propType: 20, value: new BinaryWriter().string(t).toBuffer() });
+export const text = (name: string, t: string): Member => ({ name, propType: 20, value: new BinaryWriter().string(t).toBuffer() });
 const names = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
 const english = (): Member => text('UiLanguage', 'en');
 
 /** A virtual query: the page doesn't come in the query itself but as fresh VirtualQueryElement<…> objects in the graph,
  *  in order, each with Data → the item. Page and query are released again; `offset` rounds down to a page boundary. */
-async function virtualQuery(c: C, kind: 'Album' | 'Track' | 'Performer' | 'Work', members: Member[], limit: number, offset: number, row: (o: Any) => Any, maxPage = 100) {
+export async function virtualQuery(c: C, kind: 'Album' | 'Track' | 'Performer' | 'Work', members: Member[], limit: number, offset: number, row: (o: Any) => Any, maxPage = 100) {
   const schema = structSchema(`Sooloos.Broker.Api.${kind}QueryCriteria`) ?? [];
   const missing = members.find((f) => !schema.some((m) => m.shortName === f.name));
   if (missing) throw new RoonError(`The filter ${missing.name} doesn't exist for ${kind.toLowerCase()}s in this Roon version`, 'invalid');

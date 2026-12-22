@@ -9,9 +9,19 @@ The four write tools are opt-in with `DEEP_ROON_PLAYLIST_EDIT=1`. Both normal `D
 - `roon_playlist_reorder_tracks(key, revision, confirm, items, before?)`: move selected occurrences in their original relative order, before an anchor or to the end.
 - `roon_playlist_rename(key, revision, confirm, name)`: rename with overwrite=false.
 
-Only native `PlaylistType.Sooloos`=5 playlists are editable. Imported, service, editorial, smart and read-only playlists are refused. Roon's sparse objects omit default false booleans: an omitted IsReadOnly is accepted only with the server's explicit bool schema and complete validated native-playlist membership. Explicit true or unknown/wrong schema is refused.
+The user's own playlists are editable: `PlaylistType` Sooloos=5 (Roon), Tidal=10 and Qobuz=12. Imported, editorial, smart, KKBox and read-only playlists are refused; the editorial playlists of Qobuz and TIDAL carry IsReadOnly. Roon's sparse objects omit default false booleans: an omitted IsReadOnly is accepted only with the server's explicit bool schema and complete validated playlist membership. Explicit true or unknown/wrong schema is refused.
 
 Each request reads the complete state, validates added track keys, then rechecks the revision immediately before one write. Session-local object references come from that final snapshot. Every write reads the full result back and verifies name, track order and surviving occurrence identities. An acknowledgement alone never produces success. Uncertain results are never automatically retried or rolled back.
+
+## Qobuz and TIDAL playlists
+
+Roon writes the edit through to the service. Measured on 22 December 2026 (Core 2.76, build 1737), on a 13-track Qobuz playlist and a 7,757-track TIDAL playlist, each put back exactly as it was:
+
+- **Added tracks are translated.** A TIDAL track added to a Qobuz playlist becomes Qobuz's version, and the other way round, so the new row can carry another track key. For these playlists the check accepts another key on new rows only, in the asked place; existing rows must keep their id and key. The result lists `added`, with the title and, where it differs, the `asked_key`.
+- **Tracks the service doesn't have** are counted in `PlaylistInsertionResult.UntranslatedTrackCount` and reported as `not_available`. If none could be added, the outcome is `not_available`.
+- **Qobuz keeps a track once.** Roon shows a second copy, and the next sync drops it. A second copy is refused before writing. TIDAL keeps duplicates.
+- **A success answer isn't proof.** Twice Roon answered Success and the new rows didn't show within the time watched. The result is then `uncertain`, with a note that the playlist looks unchanged.
+- Removing, moving and renaming keep all other rows and survive a forced sync.
 
 ## Protocol provenance
 
@@ -27,7 +37,7 @@ InsertionPoint End=1 and Before=3 are used. Occurrence IDs identify duplicate co
 
 ## Validation and limits
 
-`npm run check`, `npm test` (44 tests), and `npm run build` pass. Tests use synthetic graph data and injected IO; they do not contact a Core. They cover exact signatures/argument bytes, duplicates/order, stale and incomplete snapshots, schema-bound sparse booleans, read-only/opt-in guards, concurrent pre-write changes, invalid tracks, delayed/partial/failed read-back, and no automatic retry.
+`npm run check`, `npm test`, and `npm run build` pass. Tests use synthetic graph data and injected IO; they do not contact a Core. They cover exact signatures/argument bytes, duplicates/order, stale and incomplete snapshots, schema-bound sparse booleans, read-only/opt-in guards, concurrent pre-write changes, invalid tracks, delayed/partial/failed read-back, and no automatic retry.
 
 The four operations were also verified on Roon Core 2.74 (build 1716) using a disposable native playlist, including duplicate-aware removal, anchored insertion, anchored/end reorder, rename, stale-revision refusal, and empty insertion/removal. Existing playlists were not edited.
 

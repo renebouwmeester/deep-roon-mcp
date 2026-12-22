@@ -75,7 +75,7 @@ const manifest = {
     },
     playlist_editing: {
       type: 'boolean', title: 'Edit existing playlists (experimental)', required: false, default: false,
-      description: 'On: four more tools add, remove, move and rename tracks in your own Roon playlists. Each edit is checked against a fresh read and verified afterwards. Off with a read-only library.',
+      description: 'On: four more tools add, remove, move and rename tracks in your own playlists, in Roon and at Qobuz or TIDAL. Each edit is checked against a fresh read and verified afterwards. Off with a read-only library.',
     },
   },
   tools: tools.map((t) => ({ name: t.name, description: t.title ?? t.description?.split('. ')[0] ?? t.name })),

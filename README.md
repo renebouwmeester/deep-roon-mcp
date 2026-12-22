@@ -22,7 +22,7 @@ server of its own and sends nothing anywhere else. What you ask goes to your MCP
 
 ## Status
 
-Version 0.5: sixty-nine tools (sixty with a read-only library; seventy-three with playlist editing on). Qobuz, TIDAL or both — whatever is signed in on your Core.
+Version 0.5: seventy-one tools (sixty-two with a read-only library; seventy-five with playlist editing on). Qobuz, TIDAL or both — whatever is signed in on your Core.
 
 **Reading** — changes nothing in Roon:
 
@@ -40,6 +40,7 @@ Version 0.5: sixty-nine tools (sixty with a read-only library; seventy-three wit
 | `roon_zones` | Roon's zones and groups |
 | `roon_now_playing` | What plays in each zone, with the volume — on a box set also the disc, with its own cover |
 | `roon_waveform` | The waveform of what plays in a zone, as Roon draws it in its seek bar (local files, and streams once played) |
+| `roon_lyrics` | The lyrics Roon has for a track or for what plays in a zone — plain, and with a time per line when Roon has them timed, so a display can scroll along |
 | `roon_queue` | A zone's queue, numbered (1 is what plays), each row with its `item` id |
 | `roon_cover` | The cover of what plays, as an image |
 | `roon_history` | Roon's play history, newest first |
@@ -48,6 +49,7 @@ Version 0.5: sixty-nine tools (sixty with a read-only library; seventy-three wit
 | `roon_library` | Your library with Roon's Focus: stars, genre, label, artist, composer, producer, years, hi-res, live, identified … sorted any way |
 | `roon_focus` | The Focus panel: what your library (or part of it) is made of, with counts |
 | `roon_tracks`, `roon_artists` | Focus on tracks and artists (and composers) |
+| `roon_library_check` | A list of up to 200 tracks checked against your library in one go: which ones you have, and as which version |
 | `roon_works`, `roon_work` | Compositions, and one work with its description and your recordings of it |
 | `roon_daily_picks` | Today's Daily Picks from Roon's Home, with why |
 | `roon_new_for_you` | New releases Roon picked for you |
@@ -109,7 +111,10 @@ Version 0.5: sixty-nine tools (sixty with a read-only library; seventy-three wit
 | `roon_radio_favorite` | A station into My Live Radio, or out of it |
 
 **Editing your own playlists** — experimental, and off until you switch on **Edit existing playlists** below
-(`DEEP_ROON_PLAYLIST_EDIT=1`). Only your own Roon playlists; imported, smart, Qobuz and TIDAL playlists are refused. Each
+(`DEEP_ROON_PLAYLIST_EDIT=1`). Your own playlists: Roon's, and the ones you own at Qobuz
+or TIDAL (an edit there changes the playlist at the service too). Smart, imported and editorial playlists are refused. In a
+Qobuz or TIDAL playlist Roon puts in that service's own version of a track, and says which tracks the service doesn't have;
+Qobuz keeps a track only once per playlist. Each
 edit starts from a fresh `roon_playlist_snapshot`, is checked once more right before it's written, and is read back in
 full afterwards; if that read doesn't match, it says so and doesn't try again. With **Read-only library** on they aren't
 there. Contributed by kvarnelis on GitHub.
@@ -139,7 +144,7 @@ The settings (Claude Desktop › Settings › Extensions › Deep Roon MCP):
 | Setting | What it does |
 |---|---|
 | Roon Core address | Empty: found on your network. Fill in the Core's address for another subnet or a private VPN (Tailscale) |
-| Essentials only | Seventeen tools instead of sixty-nine, for small models |
+| Essentials only | Seventeen tools instead of seventy-one, for small models |
 | Use Roon's internal protocol | Off: only the official API — zones, playback, volume, grouping; no search, reviews, Focus or history |
 | Read-only library | On: Deep Roon never changes your library — no playlists, hearts, Listen Later, library additions or DSP. Playing still works |
 | Edit existing playlists | Experimental, off by default. On: the four playlist edits above |

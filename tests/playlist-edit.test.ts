@@ -113,15 +113,43 @@ test('snapshot accepts a fully loaded empty playlist', async () => assert.equal(
 for (const options of [{ count: 4 }, { itemCount: 4 }, { missingTrack: true }]) test('incomplete snapshot refuses to target edits', async () => {
   await assert.rejects(snapshotOn(graphCore(options).core, 'aa', 0), /incomplete/);
 });
-for (const options of [{ readOnly: true }, { type: 10 }, { type: 12 }, { type: 15 }]) test('imported/read-only/smart playlist is never writable', async () => {
+for (const options of [{ readOnly: true }, { type: 1 }, { type: 6 }, { type: 10, readOnly: true }, { type: 12, readOnly: true }, { type: 13 }, { type: 14 }, { type: 15 }]) test('imported/read-only/editorial/smart playlist is never writable', async () => {
   assert.equal((await snapshotOn(graphCore(options).core, 'aa', 0)).writable, false);
 });
-test('schema-declared sparse false is writable only for native playlists', () => {
+for (const [type, home] of [[5, 'Roon'], [10, 'TIDAL'], [12, 'Qobuz']] as const) test(`the user's own ${home} playlist is writable`, async () => {
+  const s = await snapshotOn(graphCore({ type }).core, 'aa', 0); assert.equal(s.writable, true); assert.equal(s.home, home);
+});
+test('Qobuz refuses a second copy of a track before any write; TIDAL and Roon keep it', () => {
+  const twice = request({ action: 'add', keys: ['11'] }), pair = request({ action: 'add', keys: ['77', '77'] });
+  for (const e of [twice, pair]) { assert.throws(() => planEdit({ ...state(), home: 'Qobuz' }, e), /only once/); assert.equal(planEdit({ ...state(), home: 'TIDAL' }, e).noop, false); }
+});
+const service = (home: 'Qobuz' | 'TIDAL', after: Entry[], untranslated = 0) => { let written = false; const s = (e: Entry[]): Snapshot => ({ ...state(e), home });
+  return { read: async () => s(written ? after : baseEntries), validateTracks: async () => {}, pause: async () => {}, write: async () => { written = true; return untranslated; } }; };
+const row = (id: string, key: string): Entry => ({ id, key, oid: 90n, title: 'Song ' + key });
+test('a service playlist may hold its own version of an added track, and says which', async () => {
+  const e = request({ action: 'add', keys: ['33'], before: 'b' }); const [a, b, c] = baseEntries;
+  const r: any = await executeEdit(service('Qobuz', [a, row('n', '99'), b, c]), e, 2);
+  assert.equal(r.ok, true); assert.deepEqual(r.added, [{ n: 2, id: 'n', key: '99', title: 'Song 99', source: undefined, asked_key: '33' }]);
+  // Not in the asked place, or with an old occurrence replaced: not verified. And in a Roon playlist the key must be the same.
+  assert.equal((await executeEdit(service('Qobuz', [a, b, row('n', '99'), c]), e, 2)).ok, false);
+  assert.equal((await executeEdit(service('Qobuz', [a, row('n', '99'), row('x', '22'), c]), e, 2)).ok, false);
+  assert.equal(matchesPlan(state([a, row('n', '99'), b, c]), state(), planEdit(state(), e)), false);
+});
+test('tracks the service does not have: some, or all', async () => {
+  const e = request({ action: 'add', keys: ['33', '44'] });
+  const some: any = await executeEdit(service('TIDAL', [...baseEntries, row('n', '44')], 1), e, 2); assert.equal(some.ok, true); assert.equal(some.not_available, 1); assert.equal(some.added.length, 1);
+  const none: any = await executeEdit(service('TIDAL', baseEntries, 2), e, 2); assert.equal(none.ok, false); assert.equal(none.outcome, 'not_available');
+});
+test('a success answer without any change in the playlist is not a success', async () => {
+  const r: any = await executeEdit(service('Qobuz', baseEntries), request({ action: 'add', keys: ['33'] }), 2);
+  assert.equal(r.ok, false); assert.equal(r.outcome, 'uncertain'); assert.match(r.note, /looks unchanged/);
+});
+test('schema-declared sparse false is writable only for editable kinds', () => {
   const c: any = { graph: { types: new Map([[1, { members: [{ name: 'bool P::IsReadOnly', propType: 2 }] }]]) } };
   const p: any = { typeId: 1, fields: { 'P::Type': 5 } };
   assert.equal(writablePlaylist(c, p), true);
   p.fields['P::IsReadOnly'] = true; assert.equal(writablePlaylist(c, p), false);
-  delete p.fields['P::IsReadOnly']; p.fields['P::Type'] = 12; assert.equal(writablePlaylist(c, p), false);
+  delete p.fields['P::IsReadOnly']; p.fields['P::Type'] = 12; assert.equal(writablePlaylist(c, p), true); p.fields['P::Type'] = 13; assert.equal(writablePlaylist(c, p), false);
   p.fields['P::Type'] = 5; p.typeId = 2; assert.equal(writablePlaylist(c, p), false);
   c.graph.types.set(2, { members: [{ name: 'P::IsReadOnly', propType: 20 }] }); assert.equal(writablePlaylist(c, p), false);
 });

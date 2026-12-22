@@ -11,6 +11,7 @@ import * as rd from '../roon/radio';
 import * as tidal from '../roon/tidal';
 import * as tg from '../roon/tags';
 import * as fl from '../roon/flags';
+import { libraryCheck } from '../roon/check';
 import { run } from './run';
 import { asProfile } from '../core/session';
 import { registerPlaylistEditTools } from './playlist-edit';
@@ -63,6 +64,13 @@ export function registerLibraryTools(server: McpServer): void {
     inputSchema: { ...FOCUS, more: z.enum(['labels', 'artists', 'composers', 'producers', 'genres']).optional(), search: z.string().optional().describe('With `more`: only names containing this.'), limit: limit(200, 40) },
     annotations: READ,
   }, ({ more: m, search, limit: n, ...f }) => run(() => fc.focus(filters(f), m, search, n ?? 40)));
+
+  server.registerTool('roon_library_check', {
+    title: 'Which of these tracks are in the library',
+    description: 'Checks a whole list of tracks against the user\'s Roon library in one call — use this instead of a search per track ("which songs of this playlist do I have?", before making a playlist from a setlist or a chart). Give each track a `title` and `artist` (and `album` if it matters), or its `key` from another tool. Per track, in the same order: `in_library`, and when it is there the `library_key` (for roon_play_tracks, roon_playlist_create), the `album` and the `source`. Punctuation, accents and "(Remastered)" or "(Album Version)" don\'t count; `other_version: true` means the library has the song in another version (live, demo, remix), and `library_title` how it is called there.',
+    inputSchema: { tracks: z.array(z.object({ title: z.string().max(400).optional(), artist: z.string().max(400).optional(), album: z.string().max(400).optional(), key: z.string().regex(/^\d+$/).optional() })).min(1).max(200).describe('Up to 200 tracks, each with a title (and artist) or a key.') },
+    annotations: READ,
+  }, ({ tracks }) => run(() => libraryCheck(tracks)));
 
   server.registerTool('roon_tracks', {
     title: 'Tracks in the library',
