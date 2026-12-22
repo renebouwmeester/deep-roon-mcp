@@ -46,9 +46,9 @@ Version 0.5: seventy-one tools (sixty-two with a read-only library; seventy-five
 | `roon_history` | Roon's play history, newest first |
 | `roon_top` | Most played albums, artists or tracks over your whole history |
 | `roon_profiles` | The Roon profiles, and the one Deep Roon uses |
-| `roon_library` | Your library with Roon's Focus: stars, genre, label, artist, composer, producer, years, hi-res, live, identified … sorted any way |
+| `roon_library` | Your library with Roon's Focus: stars, genre, label, artist, composer, producer, years, hi-res, live, identified, one of your tags … sorted any way |
 | `roon_focus` | The Focus panel: what your library (or part of it) is made of, with counts |
-| `roon_tracks`, `roon_artists` | Focus on tracks and artists (and composers) |
+| `roon_tracks`, `roon_artists` | Focus on tracks (also every track under one of your tags) and artists (and composers) |
 | `roon_library_check` | A list of up to 200 tracks checked against your library in one go: which ones you have, and as which version |
 | `roon_works`, `roon_work` | Compositions, and one work with its description and your recordings of it |
 | `roon_daily_picks` | Today's Daily Picks from Roon's Home, with why |
@@ -59,7 +59,7 @@ Version 0.5: seventy-one tools (sixty-two with a read-only library; seventy-five
 | `roon_tidal_playlists` | TIDAL's playlists: its editorial shelves, by genre or mood, and your own TIDAL mixes |
 | `roon_favorites` | Albums with a heart in Roon, or your Qobuz or TIDAL favourites |
 | `roon_listen_later` | Your Listen Later list |
-| `roon_tags` | Your tags: name, key, smart or not |
+| `roon_tags` | Your tags: name, key, smart or not — what's under one: `roon_library` or `roon_tracks` with `tag` |
 | `roon_album_tags` | The tags of one album |
 | `roon_versions` | Other versions of an album: remasters, hi-res, in your library and streaming |
 | `roon_similar` | More like this, for an album or an artist |

@@ -10,6 +10,7 @@ import { withCore, RoonError } from '../core/session';
 import { ALBUM_TYPES, Any, C, albumRow, clean, duration, field, imageKeys, items, obj, resultRow, short, untilField, untilLoaded, wait, yearOf } from './graph';
 import { choose, entityText } from './library';
 import { chooseLocations, locationName, type LocationInfo } from './locations';
+import { tagByName } from './tags';
 
 export interface Filters {
   min_stars?: number; genre?: string; label?: string; artist?: string; composer?: string; producer?: string;
@@ -20,6 +21,7 @@ export interface Filters {
   storage?: string;   // where the albums live: "local" (every local folder), "tidal", "qobuz", or a storage location's shown name
   hidden?: 'include' | 'only';   // 29 Oct 2026, Stacks: the albums Roon hides (mostly the lesser copy of a duplicate) — also, or only those
   identified?: boolean;
+  tag?: string;   // 22 Dec 2026, forum (.sjb): everything under a tag in one go — Roon's RequireTags
   exclude_producer?: string;   // 19 Nov 2026, René: "which ECM albums did Manfred Eicher NOT produce" — Roon's ExcludeProduction   // 19 Nov 2026, forum (J): Roon's Identified / Unidentified filter — false lists the unidentified albums
 }
 export interface Member { name: string; propType: number; value: Buffer }
@@ -154,6 +156,11 @@ async function focusMembers(c: C, f: Filters, people: ('artist' | 'composer' | '
     if (!hits.length) throw new RoonError(`No "${f.storage}" in this library's locations: ${known.map(locationName).join(', ')}`, 'not_found');
     m.push({ name: 'RequireLocations', propType: 23, value: refList(hits) });
   }
+  if (f.tag !== undefined) {
+    const t = await tagByName(c, f.tag);
+    m.push({ name: 'RequireTags', propType: 23, value: refList([t.oid]) });
+    matched.tag = t.name;
+  }
   if (f.live === true) m.push(yes('RequireIsLive')); else if (f.live === false) m.push(yes('ExcludeIsLive'));
   if (f.compilation === true) m.push(yes('RequireIsCompilation')); else if (f.compilation === false) m.push(yes('ExcludeIsCompilation'));
   if (f.picks) m.push(yes('RequireIsPick'));
@@ -270,11 +277,11 @@ export async function focus(f: Filters, more: string | undefined, search: string
   });
 }
 
-export interface TrackFilters { text?: string; title?: string; genre?: string; label?: string; artist?: string; composer?: string; favorites?: boolean; live?: boolean;
+export interface TrackFilters { tag?: string; text?: string; title?: string; genre?: string; label?: string; artist?: string; composer?: string; favorites?: boolean; live?: boolean;
   year_from?: number; year_to?: number; played_within_days?: number; not_played_within_days?: number; added_within_days?: number }
 export async function tracks(f: TrackFilters, sort: string | undefined, ascending: boolean | undefined, limit: number, offset: number) {
   return withCore(async (c) => {
-    const { members, matched } = await focusMembers(c, { genre: f.genre, label: f.label, artist: f.artist, composer: f.composer, favorites: f.favorites, live: f.live, year_from: f.year_from, year_to: f.year_to,
+    const { members, matched } = await focusMembers(c, { tag: f.tag, genre: f.genre, label: f.label, artist: f.artist, composer: f.composer, favorites: f.favorites, live: f.live, year_from: f.year_from, year_to: f.year_to,
       played_within_days: f.played_within_days, not_played_within_days: f.not_played_within_days, added_within_days: f.added_within_days, text: f.text }, ['artist', 'composer']);
     if (f.title) members.push(text('TrackTitleTextFilter', f.title));
     members.push(...ordering(c, 'Track', TRACK_ORDER, sort, ascending, ['released', 'most_played', 'last_played', 'added', 'popular']));

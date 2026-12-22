@@ -27,6 +27,8 @@ const limit = (max: number, dflt: number) => z.number().int().min(1).max(max).op
 const offset = z.number().int().min(0).optional().describe('Paging: where to start (in steps of `limit`).');
 const days = z.number().int().min(1).optional();
 
+const tagName = z.string().min(1).max(200).optional().describe('Only what carries this Roon tag, by its name (roon_tags lists them).');
+
 const FOCUS = {
   min_stars: z.number().min(0.5).max(5).optional().describe('Roon\'s album rating, 0.5–5 (5 = only five-star albums).'),
   genre: z.string().optional().describe('A Roon genre name (Jazz, Classical, Pop/Rock, Piano Jazz …); comma-separated for several.'),
@@ -42,7 +44,7 @@ const FOCUS = {
   bootleg: z.boolean().optional(),
   exclude_producer: z.string().optional().describe('Leave out the albums this producer or engineer worked on, e.g. "Manfred Eicher".'),
   identified: z.boolean().optional().describe('Roon\'s Identified filter: false = the albums Roon could not identify.'),
-  played_within_days: days, not_played_within_days: days, added_within_days: days,
+  tag: tagName, played_within_days: days, not_played_within_days: days, added_within_days: days,
 };
 type FocusArgs = { [K in keyof typeof FOCUS]?: z.infer<(typeof FOCUS)[K]> };
 const filters = (a: FocusArgs): fc.Filters => ({ ...a });
@@ -51,12 +53,12 @@ export function registerLibraryTools(server: McpServer): void {
   // ---- Focus ----
   server.registerTool('roon_library', {
     title: 'Library (Focus)',
-    description: 'The user\'s Roon LIBRARY — the albums they own or added — filtered and sorted with Roon\'s Focus. Filters combine freely: `min_stars` (Roon\'s editorial album rating; 5 = only five-star albums — THE tool for "five-star albums in my library"), `genre`, `label`, `artist`, `composer`, `producer` (and `exclude_producer`: "ECM albums Manfred Eicher did NOT produce"), `year_from` / `year_to`, `hires`, `live`, `compilation`, `picks`, `album_type` / `exclude_album_type` (main, single, ep, compilation, soundtrack, show), `bootleg`, `identified` (false = the albums Roon could not identify), `text`, `favorites`, `played_within_days` / `not_played_within_days` / `added_within_days`. `sort`: artist (default), added, released, most_played, title, popular, random — `random` is the way to "pick something from my library"; `ascending` flips a sort. `total` counts all matches; `offset` pages. Rows carry stars, year, format and a `key` for roon_play / roon_album; `compact` gives only key, title and artist, up to 500 at a time — use it to collect keys for roon_tag_albums or roon_album_flags. `matched` says which artist, composer or producer a name became.',
+    description: 'The user\'s Roon LIBRARY — the albums they own or added — filtered and sorted with Roon\'s Focus. Filters combine freely: `min_stars` (Roon\'s editorial album rating; 5 = only five-star albums — THE tool for "five-star albums in my library"), `genre`, `label`, `artist`, `composer`, `producer` (and `exclude_producer`: "ECM albums Manfred Eicher did NOT produce"), `year_from` / `year_to`, `hires`, `live`, `compilation`, `picks`, `album_type` / `exclude_album_type` (main, single, ep, compilation, soundtrack, show), `bootleg`, `identified` (false = the albums Roon could not identify), `tag` (everything under one of the user\'s tags: "my albums tagged cherry red" — never check albums one by one for this), `text`, `favorites`, `played_within_days` / `not_played_within_days` / `added_within_days`. `sort`: artist (default), added, released, most_played, title, popular, random — `random` is the way to "pick something from my library"; `ascending` flips a sort. `total` counts all matches; `offset` pages. Rows carry stars, year, format and a `key` for roon_play / roon_album; `compact` gives only key, title and artist, up to 500 at a time — use it to collect keys for roon_tag_albums or roon_album_flags. `matched` says which artist, composer, producer or tag a name became.',
     inputSchema: { ...FOCUS, sort: z.enum(['artist', 'added', 'released', 'most_played', 'title', 'popular', 'random']).optional(), ascending: z.boolean().optional(),
                    limit: z.number().int().min(1).max(500).optional().describe('How many (default 50; at most 100, or 500 with compact).'), offset,
-                   compact: z.boolean().optional().describe('Rows with only key, title and artist, up to 500 per page — for bulk work (tagging, flags) that only needs the keys. Saves a lot of reading.') },
+                   compact: z.boolean().optional().describe('Rows with only key, title and artist, up to 500 per page — for bulk work (tagging, flags) that only needs the keys. Saves a lot of reading.'), profile },
     annotations: READ,
-  }, ({ sort, ascending, limit: n, offset: o, compact, ...f }) => run(() => fc.library(filters(f), sort, ascending, Math.min(n ?? 50, compact ? 500 : 100), o ?? 0, compact === true)));
+  }, ({ sort, ascending, limit: n, offset: o, compact, profile: p, ...f }) => run(() => asProfile(p, () => fc.library(filters(f), sort, ascending, Math.min(n ?? 50, compact ? 500 : 100), o ?? 0, compact === true))));
 
   server.registerTool('roon_focus', {
     title: 'Focus panel',
@@ -74,13 +76,13 @@ export function registerLibraryTools(server: McpServer): void {
 
   server.registerTool('roon_tracks', {
     title: 'Tracks in the library',
-    description: 'The TRACKS in the user\'s Roon library, filtered and sorted (Focus on tracks) — each with a `key` for roon_play_tracks. Filters: `text`, `title`, `genre`, `label`, `artist`, `composer`, `favorites`, `live`, `year_from` / `year_to`, `played_within_days` / `not_played_within_days` / `added_within_days`. `sort`: title (default), most_played, last_played, released, added, artist, album, length, popular, random; `ascending` flips it. For "my most played tracks", "twenty random jazz tracks from my library" (sort: random, then roon_play_tracks), "tracks I haven\'t heard in a year".',
-    inputSchema: { text: z.string().optional(), title: z.string().optional(), genre: z.string().optional(), label: z.string().optional(), artist: z.string().optional(), composer: z.string().optional(),
+    description: 'The TRACKS in the user\'s Roon library, filtered and sorted (Focus on tracks) — each with a `key` for roon_play_tracks. Filters: `tag` (every track on the albums under that tag: "a playlist of everything tagged cherry red" is this, paged with `offset`, then roon_playlist_create), `text`, `title`, `genre`, `label`, `artist`, `composer`, `favorites`, `live`, `year_from` / `year_to`, `played_within_days` / `not_played_within_days` / `added_within_days`. `sort`: title (default), most_played, last_played, released, added, artist, album, length, popular, random; `ascending` flips it. For "my most played tracks", "twenty random jazz tracks from my library" (sort: random, then roon_play_tracks), "tracks I haven\'t heard in a year".',
+    inputSchema: { tag: tagName, text: z.string().optional(), title: z.string().optional(), genre: z.string().optional(), label: z.string().optional(), artist: z.string().optional(), composer: z.string().optional(),
       favorites: z.boolean().optional(), live: z.boolean().optional(), year_from: z.number().int().optional(), year_to: z.number().int().optional(),
       played_within_days: days, not_played_within_days: days, added_within_days: days,
-      sort: z.enum(['title', 'most_played', 'last_played', 'released', 'added', 'artist', 'album', 'length', 'popular', 'random']).optional(), ascending: z.boolean().optional(), limit: limit(100, 50), offset },
+      sort: z.enum(['title', 'most_played', 'last_played', 'released', 'added', 'artist', 'album', 'length', 'popular', 'random']).optional(), ascending: z.boolean().optional(), limit: limit(100, 50), offset, profile },
     annotations: READ,
-  }, ({ sort, ascending, limit: n, offset: o, ...f }) => run(() => fc.tracks(f, sort, ascending, n ?? 50, o ?? 0)));
+  }, ({ sort, ascending, limit: n, offset: o, profile: p, ...f }) => run(() => asProfile(p, () => fc.tracks(f, sort, ascending, n ?? 50, o ?? 0))));
 
   server.registerTool('roon_artists', {
     title: 'Artists in the library',
@@ -221,14 +223,14 @@ export function registerLibraryTools(server: McpServer): void {
   // ---- tags (16 Nov 2026) ----
   server.registerTool('roon_tags', {
     title: 'Tags',
-    description: 'Roon\'s tags for the profile: name, `key`, how many items, and whether it is a `smart tag` (filled by Roon\'s rules, not editable). For "which tags do I have". The tags of one album: roon_album_tags.',
+    description: 'Roon\'s tags for the profile: name, `key`, how many items, and whether it is a `smart tag` (filled by Roon\'s rules, not editable). For "which tags do I have". What is under a tag: roon_library (albums) or roon_tracks (tracks) with `tag`. The tags of one album: roon_album_tags.',
     inputSchema: { profile },
     annotations: READ,
   }, ({ profile: p }) => run(() => asProfile(p, () => tg.tags())));
 
   server.registerTool('roon_album_tags', {
     title: 'Tags of an album',
-    description: 'The tags an album (by album `key`) carries in Roon.',
+    description: 'The tags one album (by album `key`) carries in Roon. For all albums under a tag, use roon_library with `tag`.',
     inputSchema: { key: z.string().describe('An album key.'), profile },
     annotations: READ,
   }, ({ key, profile: p }) => run(() => asProfile(p, () => tg.albumTags(key))));

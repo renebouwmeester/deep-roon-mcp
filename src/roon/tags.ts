@@ -20,6 +20,24 @@ const row = (t: Any) => ({ key: tagKey(t), name: field(t, 'Name') ?? '', kind: i
 // A list inside a struct: its byte length, then the count and the object ids (as Focus passes RequireLocations).
 const refList = (oids: bigint[]) => { const w = new BinaryWriter().flexInt(oids.length); for (const x of oids) w.long(x); const b = w.toBuffer(); return new BinaryWriter().integer(b.length).bytes(b).toBuffer(); };
 
+/** The tag a name means: exactly this name (case ignored), else the only tag it is a part of. Never a guess: more than one,
+ *  or none, is an error that names the tags. */
+export function chooseTag<T>(tags: T[], wanted: string, nameOf: (t: T) => string): T {
+  const want = wanted.trim().toLowerCase(), lc = (t: T) => nameOf(t).trim().toLowerCase();
+  if (!want) invalid('A tag name, please.');
+  const exact = tags.find((t) => lc(t) === want);
+  if (exact) return exact;
+  const part = tags.filter((t) => lc(t).includes(want));
+  if (part.length === 1) return part[0];
+  if (part.length) throw new RoonError(`"${wanted}" fits more than one tag: ${part.slice(0, 30).map(nameOf).join(', ')} — say which`, 'invalid');
+  throw new RoonError(`No tag called "${wanted}" in this Roon profile; its tags: ${tags.length ? tags.slice(0, 60).map(nameOf).join(', ') + (tags.length > 60 ? ` … (${tags.length} in all, see roon_tags)` : '') : 'none'}`, 'not_found');
+}
+/** A tag by name, for Focus' tag filter (RequireTags wants the object). */
+export async function tagByName(c: C, name: string): Promise<{ oid: bigint; name: string }> {
+  const t = chooseTag(await allTags(c), name, (x) => String(field(x, 'Name') ?? ''));
+  return { oid: t.oid, name: String(field(t, 'Name')) };
+}
+
 async function allTags(c: C): Promise<Any[]> {
   const res = await c.call('Library', 'GetAllTagLites',
     [{ type: 'Profile', name: 'profile' }, { type: 'ResultCallback<DataList<TagLite>>', name: 'cb_result' }],
