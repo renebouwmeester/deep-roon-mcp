@@ -22,7 +22,7 @@ server of its own and sends nothing anywhere else. What you ask goes to your MCP
 
 ## Status
 
-Version 0.5: seventy-one tools (sixty-two with a read-only library; seventy-five with playlist editing on). Qobuz, TIDAL or both — whatever is signed in on your Core.
+Version 0.5: seventy-two tools (sixty-two with a read-only library; seventy-six with playlist editing on). Qobuz, TIDAL or both — whatever is signed in on your Core.
 
 **Reading** — changes nothing in Roon:
 
@@ -40,7 +40,7 @@ Version 0.5: seventy-one tools (sixty-two with a read-only library; seventy-five
 | `roon_zones` | Roon's zones and groups |
 | `roon_now_playing` | What plays in each zone, with the volume — on a box set also the disc, with its own cover |
 | `roon_waveform` | The waveform of what plays in a zone, as Roon draws it in its seek bar (local files, and streams once played) |
-| `roon_lyrics` | The lyrics Roon has for a track or for what plays in a zone — plain, and with a time per line when Roon has them timed, so a display can scroll along |
+| `roon_lyrics` | The lyrics Roon has for a track or for what plays in a zone — plain, and with a time per line when Roon has them timed, so a display can scroll along. In a chat, an assistant can tell you what a song is about or where you are in it, but won't write the lyrics out (copyright); to read along, use such a display or Roon itself |
 | `roon_queue` | A zone's queue, numbered (1 is what plays), each row with its `item` id |
 | `roon_cover` | The cover of what plays, as an image |
 | `roon_history` | Roon's play history, newest first |
@@ -106,6 +106,7 @@ Version 0.5: seventy-one tools (sixty-two with a read-only library; seventy-five
 | `roon_tag_albums` | Albums into a tag (or out of it); `create` makes the tag — you see the list first, then `confirm` |
 | `roon_tag_delete` | A tag away (its albums stay), with `confirm` |
 | `roon_album_flags` | Bootleg, live, compilation, explicit or hidden on a list of albums — on, off, or back to Roon's own metadata; you see the list first, then `confirm` |
+| `roon_rescan` | Has Roon rescan your own music folders (Settings › Storage › Force rescan), all of them or one, and says when it is done |
 | `roon_playlist_create` | A new playlist from tracks |
 | `roon_dsp_set` | MUSE on or off, one part on or off, or a preset |
 | `roon_radio_favorite` | A station into My Live Radio, or out of it |
@@ -144,7 +145,7 @@ The settings (Claude Desktop › Settings › Extensions › Deep Roon MCP):
 | Setting | What it does |
 |---|---|
 | Roon Core address | Empty: found on your network. Fill in the Core's address for another subnet or a private VPN (Tailscale) |
-| Essentials only | Seventeen tools instead of seventy-one, for small models |
+| Essentials only | Seventeen tools instead of seventy-two, for small models |
 | Use Roon's internal protocol | Off: only the official API — zones, playback, volume, grouping; no search, reviews, Focus or history |
 | Read-only library | On: Deep Roon never changes your library — no playlists, hearts, Listen Later, library additions or DSP. Playing still works |
 | Edit existing playlists | Experimental, off by default. On: the four playlist edits above |

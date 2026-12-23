@@ -12,6 +12,7 @@ import * as tidal from '../roon/tidal';
 import * as tg from '../roon/tags';
 import * as fl from '../roon/flags';
 import { libraryCheck } from '../roon/check';
+import { rescan } from '../roon/rescan';
 import { run } from './run';
 import { asProfile } from '../core/session';
 import { registerPlaylistEditTools } from './playlist-edit';
@@ -256,6 +257,13 @@ export function registerLibraryTools(server: McpServer): void {
                    details: z.boolean().optional().describe('Every album in the answer; by default above 20 albums only the counts and the ones that did not come through.') },
     annotations: CHANGES,
   }, ({ keys, bootleg, live, compilation, explicit, hidden, confirm, details }) => run(() => fl.setAlbumFlags(keys, { bootleg: asFlag(bootleg), live: asFlag(live), compilation: asFlag(compilation), explicit: asFlag(explicit), hidden: asFlag(hidden) }, confirm === true, details === true)));
+
+  server.registerTool('roon_rescan', {
+    title: 'Rescan the music folders',
+    description: 'Makes Roon rescan the user\'s own music folders — the "Force rescan" of Settings › Storage — for music that was just copied, changed or removed and doesn\'t show yet. Without `folder`: every folder; else one, by the name Roon shows for it. Waits up to 20 seconds and says per folder: `done` or still `scanning` (with the files seen so far), and the number of music files before and after. Call it again to follow a long scan; that doesn\'t start a new one while it runs. Only on request: Roon normally picks up new files by itself. Not for TIDAL or Qobuz.',
+    inputSchema: { folder: z.string().min(1).max(300).optional().describe('One music folder, by the name Roon shows for it (Settings › Storage). Leave out for all.') },
+    annotations: PLAYS,
+  }, ({ folder }) => run(() => rescan(folder)));
 
   server.registerTool('roon_tag_delete', {
     title: 'Delete a tag',

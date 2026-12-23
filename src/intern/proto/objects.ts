@@ -47,6 +47,8 @@ export interface RoonObject {
   typeId: number;
   typeName: string;
   fields: Record<string, unknown>;
+  /** Only what the last push held. The Core leaves out members back at their default (false, 0, null); `fields` keeps their old value. */
+  last?: Record<string, unknown>;
 }
 
 export class ObjectGraph {
@@ -163,9 +165,9 @@ export class ObjectGraph {
     const existing = this.objects.get(key);
     if (existing) {
       // PUSHSTUB adds a reference; it does not erase an already loaded object.
-      if (populate) Object.assign(existing.fields, fields);
+      if (populate) { Object.assign(existing.fields, fields); existing.last = fields; }
     } else {
-      this.objects.set(key, { oid, typeId, typeName, fields });
+      this.objects.set(key, { oid, typeId, typeName, fields, last: populate ? { ...fields } : undefined });
     }
   }
 

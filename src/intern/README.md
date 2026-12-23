@@ -10,6 +10,8 @@ wrappers, the method catalogue, the examples and tests. `index.ts` and this file
 
 **Changed from the original:**
 - `proto/objects.ts`: a `DataList<T>` by value (an album's labels and genres) is decoded instead of coming back empty.
+- `proto/objects.ts`: an object also keeps `last`, the fields of its last push alone. The Core leaves out members back at their
+  default (false, 0, null), and the merged `fields` keep the old value.
 - `proto/remoting.ts`, `proto/client.ts`: a PING every 10 s while connected — the Core drops a session that sent
   nothing for 30–35 s ("no keepalive … reaping dead peer").
 
