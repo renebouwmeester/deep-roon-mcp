@@ -36,8 +36,8 @@ function registerDebugTool(server: McpServer): void {
   })));
 }
 
-export function registerStatusTool(server: McpServer, internal: boolean): void {
-  if (process.env.DEEP_ROON_DEBUG === '1') registerDebugTool(server);
+export function registerStatusTool(server: McpServer, internal: boolean, debug = process.env.DEEP_ROON_DEBUG === '1'): void {
+  if (internal && debug) registerDebugTool(server);
   server.registerTool('roon_status', {
     title: 'Deep Roon MCP status',
     description: 'How Deep Roon MCP stands: its version (and whether it is up to date or a newer one is out), the Roon Core it talks to, whether it is enabled in Roon (Settings › Extensions), whether Roon\'s internal protocol works, and a self-test of a few reads with the tools each one stands for. Use it when a tool fails, or when the user asks whether everything works.',
