@@ -100,11 +100,15 @@ export async function nowPlaying() {
       if (v) { r.volume = v.value; r.volume_max = v.max; if (v.is_muted) r.muted = true; }
       const img = off?.now_playing?.image_key; if (img) r.image = img;   // the cover's key (:9330/api/image/<key>)
       const outs = c.graph.findByType('Endpoint').filter((e) => { const zz = field(e, 'Zone'); return isRef(zz) && String(zz.$ref) === String(z.oid); });
-      if (outs.some((e) => field(e, 'IsStandby') === true)) r.standby = true;
-      if (field(z, 'Shuffle') === true) r.shuffle = true;
-      const loop = REPEAT[field(z, 'Loop') ?? 0]; if (loop) r.repeat = loop;
-      if (field(z, 'AutoSwim') === true) r.roon_radio = true;
-      if (field(z, 'IsSleepTimerEnabled') === true) r.sleep_timer = { minutes: field(z, 'SleepTimerDurationMinutes') ?? undefined, until: localTime(dotnetDate(field(z, 'SleepTimerExpiration'))) };
+      // Standby and the settings are read from the last push for the same reason (see below).
+      if (outs.some((e) => field(e.last ?? e, 'IsStandby') === true)) r.standby = true;
+      // The settings come from the zone's last push alone (`last`): the Core leaves out members that are back at false or 0, so
+      // the merged `fields` would keep Roon Radio, Shuffle or a cancelled sleep timer "on" after they were turned off.
+      const set = (n: string) => field(z.last ?? z, n);
+      if (set('Shuffle') === true) r.shuffle = true;
+      const loop = REPEAT[set('Loop') ?? 0]; if (loop) r.repeat = loop;
+      if (set('AutoSwim') === true) r.roon_radio = true;
+      if (set('IsSleepTimerEnabled') === true) r.sleep_timer = { minutes: set('SleepTimerDurationMinutes') ?? undefined, until: localTime(dotnetDate(set('SleepTimerExpiration'))) };
       if (r.state === 'stopped') return r;            // what still "stands" in a stopped zone is old news
       const np = obj(c, field(z, 'NowPlaying'));
       const tr = obj(c, field(items(c, field(np, 'Tracks'))[0], 'Track'));
