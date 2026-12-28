@@ -87,7 +87,7 @@ export function registerLibraryTools(server: McpServer, playlistEdit?: boolean):
 
   server.registerTool('roon_artists', {
     title: 'Artists in the library',
-    description: 'The ARTISTS in the user\'s Roon library (Focus on artists), each with a `key` for roon_artist, roon_bio and roon_similar, the number of albums and of works they wrote. `composers: true` lists composers instead; `classical: true` only classical composers. Filters: `text` (part of the name), `genre`, `country`, `period` (for composers: Baroque, Romantic …). `sort`: name (default), most_played, albums, works, popular; `ascending` flips it.',
+    description: 'The ARTISTS in the user\'s Roon library (Focus on artists), each with a `key` for roon_artist, roon_bio and roon_similar, the number of albums and of works they wrote, and `favorite` when it has a heart. `composers: true` lists composers instead; `classical: true` only classical composers. Filters: `text` (part of the name), `genre`, `country`, `period` (for composers: Baroque, Romantic …). `sort`: name (default), most_played, albums, works, popular; `ascending` flips it.',
     inputSchema: { text: z.string().optional(), genre: z.string().optional(), country: z.string().optional(), period: z.string().optional(), composers: z.boolean().optional(), classical: z.boolean().optional(),
       sort: z.enum(['name', 'most_played', 'albums', 'works', 'popular']).optional(), ascending: z.boolean().optional(), limit: limit(100, 50), offset },
     annotations: READ,
@@ -187,11 +187,11 @@ export function registerLibraryTools(server: McpServer, playlistEdit?: boolean):
 
   // ---- favourites, Listen Later, the library ----
   server.registerTool('roon_favorites', {
-    title: 'Favourite albums',
-    description: 'The user\'s favourite albums: `source: "roon"` (default) are the albums with a heart in Roon, newest first; `source: "qobuz"` or `"tidal"` the favourites at that service. Albums carry a `key`.',
-    inputSchema: { source: z.enum(['roon', 'qobuz', 'tidal']).optional(), limit: limit(100, 50), profile },
+    title: 'Favourite albums and artists',
+    description: 'The user\'s favourites. `kind: "album"` (default): the albums with a heart in Roon, newest first; `source: "qobuz"` or `"tidal"` gives the favourite albums at that service instead. `kind: "artist"`: the artists with a heart in Roon, by name (Roon only). Rows carry a `key`.',
+    inputSchema: { kind: z.enum(['album', 'artist']).optional(), source: z.enum(['roon', 'qobuz', 'tidal']).optional(), limit: limit(100, 50), offset, profile },
     annotations: READ,
-  }, ({ source, limit: n, profile: p }) => run(() => asProfile(p, () => more.favorites(source ?? 'roon', n ?? 50))));
+  }, ({ kind, source, limit: n, offset: o, profile: p }) => run(() => asProfile(p, () => more.favorites(source ?? 'roon', n ?? 50, kind ?? 'album', o ?? 0))));
 
   server.registerTool('roon_radio_favorite', {
     title: 'A station in My Live Radio',
@@ -201,9 +201,9 @@ export function registerLibraryTools(server: McpServer, playlistEdit?: boolean):
   }, ({ key, on }) => run(() => rd.radioFavorite(key, on !== false)));
 
   server.registerTool('roon_favorite', {
-    title: 'Heart an album or track',
-    description: 'Put a heart on an album or a track in Roon, or take it off (`on: false`). The `key` comes from a search, shelf, album or playlist result. Changes the user\'s library: only on an explicit request. Reads the heart back and says if Roon didn\'t change it.',
-    inputSchema: { kind: z.enum(['album', 'track']), key: z.string(), on: z.boolean().optional(), profile },
+    title: 'Heart an album, track or artist',
+    description: 'Put a heart on an album, a track or an artist in Roon, or take it off (`on: false`). The `key` comes from a search, shelf, album, artist or playlist result. Changes the user\'s library: only on an explicit request. Reads the heart back and says if Roon didn\'t change it.',
+    inputSchema: { kind: z.enum(['album', 'track', 'artist']), key: z.string(), on: z.boolean().optional(), profile },
     annotations: CHANGES,
   }, ({ kind, key, on, profile: p }) => run(() => asProfile(p, () => more.favorite(kind, key, on !== false))));
 

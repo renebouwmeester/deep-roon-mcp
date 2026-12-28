@@ -57,7 +57,7 @@ Version 0.5: seventy-two tools (sixty-two with a read-only library; seventy-six 
 | `roon_playlists`, `roon_playlist` | Your playlists, and one playlist's tracks |
 | `roon_playlist_snapshot` | One of your playlists complete, with an id for every track in it (also a track that's in it twice) — what the playlist edits below work from |
 | `roon_tidal_playlists` | TIDAL's playlists: its editorial shelves, by genre or mood, and your own TIDAL mixes |
-| `roon_favorites` | Albums with a heart in Roon, or your Qobuz or TIDAL favourites |
+| `roon_favorites` | Albums or artists with a heart in Roon, or your favourite albums at Qobuz or TIDAL |
 | `roon_listen_later` | Your Listen Later list |
 | `roon_tags` | Your tags: name, key, smart or not — what's under one: `roon_library` or `roon_tracks` with `tag` |
 | `roon_album_tags` | The tags of one album |
@@ -100,7 +100,7 @@ Version 0.5: seventy-two tools (sixty-two with a read-only library; seventy-six 
 
 | Tool | What it does |
 |---|---|
-| `roon_favorite` | A heart on an album or track, or off |
+| `roon_favorite` | A heart on an album, track or artist, or off |
 | `roon_listen_later_set` | On or off the Listen Later list |
 | `roon_library_add` | A Qobuz or TIDAL album into your library |
 | `roon_tag_albums` | Albums into a tag (or out of it); `create` makes the tag — you see the list first, then `confirm` |

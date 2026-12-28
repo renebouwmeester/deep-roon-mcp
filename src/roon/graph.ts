@@ -14,6 +14,9 @@ export function field(o: Any, name: string): Any {
   for (const [k, v] of Object.entries(f)) if (k.endsWith('::' + name)) return v;
   return undefined;
 }
+/** A member as the Core last sent it. For what can go back to false or 0: the Core leaves those out of an update, so the
+ *  merged `fields` would keep the old value (#10). */
+export const latest = (o: Any, name: string): Any => field(o?.last ?? o, name);
 /** A reference resolved to its object (or the value itself). */
 export const obj = (c: C, v: Any): Any => (isRef(v) ? c.graph.getObject(v.$ref) : v);
 /** Roon's markup "[[123|Name]]" and "[Name](123)" → Name. */
@@ -25,6 +28,9 @@ export const items = (c: C, v: Any): Any[] => (obj(c, v)?.fields?.$items ?? []).
 export const strings = (c: C, v: Any): string[] => { const o = obj(c, v); return (o?.fields?.$items ?? o?.$items ?? []).filter((x: Any) => typeof x === 'string'); };
 /** IsFavorite and IsListenLater are per profile: a count, then the profiles. 00 = nobody. */
 export const flag = (v: Any): boolean => v === true || (Buffer.isBuffer(v) && v.length > 1 && v[0] >= 1);
+/** A heart of the profile in use: its id is among the profiles in IsFavorite. `flag` alone would also show the heart of
+ *  someone else in the house (measured 28 Dec 2026). */
+export const hearted = (c: C, o: Any): boolean => { const v = field(o, 'IsFavorite'); return flag(v) && (!Buffer.isBuffer(v) || v.includes(c.profile())); };
 
 /** The keys of an object's image list (Playlist/Work/GenreMixDescription `Images`): up to `max`, for a cover mosaic (13 Oct 2026). */
 export function imageKeys(c: C, o: Any, name = 'Images', max = 4): string[] {
@@ -144,7 +150,7 @@ export function albumRow(c: C, o: Any): AlbumRow {
   const lb = strings(c, field(o, 'Labels')); if (lb.length) r.label = lb.join(' / ');
   const gs = strings(c, field(o, 'Genres')); if (gs.length) r.genres = gs.slice(0, 8);   // Roon's genres of the album (top-level and sub-genres mixed), for a genre filter on a shelf (13 Oct 2026)
   if (field(o, 'Source') === 1) r.in_library = true;    // Source: Local = 1 — in the library, also a streaming album
-  if (flag(field(o, 'IsFavorite'))) r.favorite = true;
+  if (hearted(c, o)) r.favorite = true;
   if (flag(field(o, 'IsListenLater'))) r.listen_later = true;
   const p = field(o, 'Popularity'); if (typeof p === 'number') r.popularity = Math.round(p * 100) / 100;
   // The cover's image key (12 Oct 2026, for clients that draw): the Core serves these graph keys at
@@ -160,6 +166,7 @@ export function resultRow(c: C, o: Any): Any {
   if (t === 'PerformerLite' || t === 'Performer') {
     const r: Any = { kind: 'artist', key: String(field(o, 'PerformerId') ?? ''), name: field(o, 'Name') ?? '' };
     const n = field(o, 'MainPerformerAlbumCount'); if (typeof n === 'number' && n > 0) r.albums_in_library = n;
+    if (hearted(c, o)) r.favorite = true;
     const img = imageKey(c, o, 'Photo') ?? imageKey(c, o, 'Avatar'); if (img) r.image = img;   // a Performer has Photo and Avatar, not Image
     return r;
   }

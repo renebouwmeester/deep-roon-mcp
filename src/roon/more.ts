@@ -5,10 +5,10 @@ import { isRef } from '../intern';
 import { Arg, buildArgs } from '../intern/proto/serializer';
 import { BinaryWriter } from '../intern/proto/writer';
 import { formatMethodSignature } from '../intern/catalog/signature';
-import { withCore, fresh, RoonError } from '../core/session';
+import { withCore, RoonError } from '../core/session';
 import { officialZone } from '../core/official';
 import { log } from '../core/log';
-import { Any, C, albumRow, clean, dotnetDate, duration, field, flag, imageKeys, items, localTime, obj, resultRow, short, untilField, untilLoaded, wait, imageKey, trackArtist } from './graph';
+import { Any, C, albumRow, clean, dotnetDate, duration, field, flag, hearted, imageKeys, items, latest, localTime, obj, resultRow, short, untilField, untilLoaded, wait, imageKey, trackArtist } from './graph';
 import { findAlbum, findTracks, fullAlbum, performer, shelf, streaming } from './library';
 import * as tidal from './tidal';
 import { playlistKey } from './tidal';
@@ -110,48 +110,71 @@ export async function playlistCreate(name: string, keys: string[]) {
 
 // ---- favourites, Listen Later, the library ----
 /** A query on the library's albums (as in focus.ts), for the albums with a heart. */
-export async function favorites(source: 'roon' | 'qobuz' | 'tidal', limit: number) {
+export async function favorites(source: 'roon' | 'qobuz' | 'tidal', limit: number, kind: 'album' | 'artist' = 'album', offset = 0) {
   const n = Math.min(Math.max(1, limit), 100);
+  if (kind === 'artist') {      // #12, 28 Dec 2026
+    if (source !== 'roon') throw new RoonError('Favourite artists come from Roon only: leave out `source`', 'invalid');
+    const { artists } = await import('./focus');
+    const r = await artists({ favorites: true }, 'name', undefined, n, offset);
+    return { source, kind, total: r.total, offset, rows: r.rows };
+  }
   if (source === 'roon') {
     const { library } = await import('./focus');
-    const r = await library({ favorites: true }, 'added', false, n, 0);
-    return { source, total: r.total, rows: r.rows };
+    const r = await library({ favorites: true }, 'added', false, n, offset);
+    return { source, total: r.total, offset, rows: r.rows };
   }
   return withCore(async (c) => {
     const { service, o } = streaming(c, source);
-    const list = await shelf(c, service, o, 'GetFavoriteAlbums', 'AlbumLite', 0, n);
-    return { source, total: list.total, rows: list.items.map((x) => albumRow(c, x)) };
+    const list = await shelf(c, service, o, 'GetFavoriteAlbums', 'AlbumLite', offset, n);
+    return { source, total: list.total, offset, rows: list.items.map((x) => albumRow(c, x)) };
   });
 }
 
-/** Re-reads one album or track from the Core (a fresh object), for the read-back after a change. */
-export async function reread(c: C, kind: 'album' | 'track', key: string): Promise<Any> {
+/** Re-reads one album, track or artist from the Core (a fresh object), for the read-back after a change. */
+export async function reread(c: C, kind: HeartKind, key: string): Promise<Any> {
+  if (kind === 'artist') {
+    const v = await performer(c, key).catch(() => null);
+    if (!v) return null;
+    await wait(400);
+    return c.graph.getObject(v.$ref) ?? null;
+  }
   const method = kind === 'album' ? 'GetAlbumLite' : 'GetTrackLites';
   const res = kind === 'album'
     ? await short(c.call('Library', method, [{ type: 'long', name: 'albumid' }, { type: 'ResultCallback<AlbumLite>', name: 'cb_result' }], buildArgs([Arg.long(BigInt(key))]), c.serviceOid('Library')))
     : await short(c.call('Library', method, [{ type: 'IEnumerable<long>', name: 'trackids' }, { type: 'ResultCallback<IList<TrackLite>>', name: 'cb_result' }], buildArgs([Arg.collection([buildArgs([Arg.long(BigInt(key))])])]), c.serviceOid('Library')));
   if (!res?.success) return null;
   await wait(400);
-  const all = [...c.graph.objects.values()].filter((o) => (kind === 'album' ? /\.Album(Lite)?$/ : /\.Track(Lite)?$/).test(o.typeName) && String(field(o, kind === 'album' ? 'AlbumId' : 'TrackId') ?? '') === key);
+  const all = [...c.graph.objects.values()].filter((o) => (kind === 'album' ? /\.Album(Lite)?$/ : /\.Track(Lite)?$/).test(o.typeName) && String(field(o, HEART[kind].id) ?? '') === key);
   return all[all.length - 1] ?? null;
 }
 
-/** A heart on an album or track (Library::FavoriteOrBan with a list of one link {id, Broker, Source}), then read back. */
-export async function favorite(kind: 'album' | 'track', key: string, on: boolean) {
+/** What Roon calls the things that can carry a heart. */
+export type HeartKind = 'album' | 'track' | 'artist';
+export const HEART: Record<HeartKind, { id: string; link: string; base: string }> = {
+  album: { id: 'AlbumId', link: 'AlbumLink', base: 'AlbumBase' },
+  track: { id: 'TrackId', link: 'TrackLink', base: 'TrackBase' },
+  artist: { id: 'PerformerId', link: 'PerformerLink', base: 'PerformerBase' },
+};
+
+/** A heart on an album, track or artist (Library::FavoriteOrBan with a list of one link {id, Broker, Source}), then read back. */
+export async function favorite(kind: HeartKind, key: string, on: boolean) {
   return withCore(async (c) => {
-    const o = kind === 'album' ? await findAlbum(c, key) : (await findTracks(c, [key]))[0];
+    const { id, link: linkType, base } = HEART[kind];
+    let o: Any;
+    if (kind === 'artist') { const v = await performer(c, key); await untilField(c, v.$ref, 'Name', 2000); o = c.graph.getObject(v.$ref); }
+    else o = kind === 'album' ? await findAlbum(c, key) : (await findTracks(c, [key]))[0];
     const members = [
-      { name: kind === 'album' ? 'AlbumId' : 'TrackId', propType: 1, value: new BinaryWriter().long(BigInt(field(o, kind === 'album' ? 'AlbumId' : 'TrackId'))).toBuffer() },
+      { name: id, propType: 1, value: new BinaryWriter().long(BigInt(field(o, id) ?? key)).toBuffer() },
       { name: 'Broker', propType: 23, value: new BinaryWriter().long(c.serviceOid('Broker')).toBuffer() }];
     const source = field(o, 'Source'); if (typeof source === 'number') members.push({ name: 'Source', propType: 9, value: new BinaryWriter().flexInt(source).toBuffer() });
-    const link = c.structArg(`Sooloos.Broker.Api.${kind === 'album' ? 'AlbumLink' : 'TrackLink'}`, members);
+    const link = c.structArg(`Sooloos.Broker.Api.${linkType}`, members);
     const res = await c.call('Library', 'FavoriteOrBan',
-      [{ type: 'Sooid', name: 'profileid' }, { type: kind === 'album' ? 'IEnumerable<AlbumBase>' : 'IEnumerable<TrackBase>', name: 'items' }, { type: 'FavoriteBanState', name: 'state' }, { type: 'ResultCallback', name: 'cb_result' }],
+      [{ type: 'Sooid', name: 'profileid' }, { type: `IEnumerable<${base}>`, name: 'items' }, { type: 'FavoriteBanState', name: 'state' }, { type: 'ResultCallback', name: 'cb_result' }],
       buildArgs([Arg.sooid(c.profile()), Arg.collection([link]), Arg.enum_(on ? 1 : 0)]), c.serviceOid('Library'));
     if (!res.success) throw new RoonError(`Roon refused the heart (${res.status})`);
-    const after = await reread(c, kind, String(field(o, kind === 'album' ? 'AlbumId' : 'TrackId')));
-    const now = after ? flag(field(after, 'IsFavorite')) : undefined;
-    return { ok: now === undefined || now === on, kind, title: field(o, 'Title'), favorite: now ?? on,
+    const after = await reread(c, kind, String(field(o, id) ?? key));
+    const now = after ? hearted(c, after) : undefined;
+    return { ok: now === undefined || now === on, kind, ...(kind === 'artist' ? { name: field(o, 'Name') } : { title: field(o, 'Title') }), favorite: now ?? on,
              note: now === undefined ? 'Roon said ok; the heart couldn\'t be read back' : now !== on ? 'Roon said ok, but the heart didn\'t change' : undefined };
   });
 }
@@ -337,18 +360,19 @@ async function dspOf(c: C, endpoint: Any): Promise<Any> {
   return c.graph.getObject(v.$ref);
 }
 /** The parts of a DspConfig in order: each has one filled member that names its kind; the details are its simple
- *  values; what only says what's possible (Supports…, Min…, Max…, …Step) stays out. */
-function dspParts(c: C, d: Any): Any[] {
+ *  values; what only says what's possible (Supports…, Min…, Max…, …Step) stays out. The state comes from the last push
+ *  (`latest`): merged, a part that was switched off kept reading as on (28 Dec 2026, the same cause as #10). */
+export function dspParts(c: C, d: Any): Any[] {
   const out: Any[] = [];
   for (const list of ['BeforeItems', 'Items', 'AfterItems']) for (const it of items(c, field(d, list))) {
-    const r: Any = { oid: it.oid, part: '?', on: field(it, 'IsEnabled') === true };
+    const r: Any = { oid: it.oid, part: '?', on: latest(it, 'IsEnabled') === true };
     for (const [k, v] of Object.entries(it.fields || {})) {
       const name = k.split('::').pop()!;
       if (['SupportsRemove', 'SupportsSetEnabled', 'IsEnabled'].includes(name) || name.startsWith('$')) continue;
       const w = obj(c, v);
       if (!w || typeof w !== 'object' || Buffer.isBuffer(w)) continue;
       r.part = DSP_KIND[name] ?? name;
-      for (const [a, b] of Object.entries((w as Any).fields || w)) {
+      for (const [a, b] of Object.entries((w as Any).last ?? (w as Any).fields ?? w)) {
         const an = a.split('::').pop()!;
         if (an === 'SupportedSRCFilterType') { const l = obj(c, b); r.filter_choices = l?.$items ?? l?.fields?.$items ?? l; continue; }
         if (an.startsWith('$') || /^(Supports|Supported|Min|Max)/.test(an) || /Step$/.test(an) || an === 'BaseUrl' || an === 'LoadStatus') continue;
@@ -369,8 +393,8 @@ export async function dsp(zoneName?: string) {
       const r: Any = { zone: names.get(String(z.$ref)) ?? field(e, 'Name') };
       if (field(e, 'Name') !== r.zone) r.output = field(e, 'Name');
       if (!d) { r.dsp = 'not available'; zones.push(r); continue; }
-      r.dsp_on = field(d, 'IsEnabled') === true;
-      const active = field(obj(c, field(d, 'ActivePreset')), 'Name'); if (active) { r.preset = active; if (field(d, 'ActivePresetIsModified') === true) r.preset_modified = true; }
+      r.dsp_on = latest(d, 'IsEnabled') === true;
+      const active = field(obj(c, latest(d, 'ActivePreset')), 'Name'); if (active) { r.preset = active; if (latest(d, 'ActivePresetIsModified') === true) r.preset_modified = true; }
       r.presets = items(c, field(obj(c, field(d, 'DspPresets')), 'Presets')).map((p) => field(p, 'Name')).filter(Boolean);
       r.parts = dspParts(c, d).map(({ oid, ...rest }) => rest);   // eslint-disable-line @typescript-eslint/no-unused-vars
       zones.push(r);
@@ -412,19 +436,9 @@ export async function dspSet(zoneName: string, s: { enabled?: boolean; part?: st
     do {
       await wait(400);
       const after = await dspOf(c, e);
-      check = !after ? undefined : s.preset ? field(obj(c, field(after, 'ActivePreset')), 'Name') === what.preset
-        : s.part ? dspParts(c, after).find((x) => x.part === s.part)?.on === s.enabled : (field(after, 'IsEnabled') === true) === s.enabled;
+      check = !after ? undefined : s.preset ? field(obj(c, latest(after, 'ActivePreset')), 'Name') === what.preset
+        : s.part ? dspParts(c, after).find((x) => x.part === s.part)?.on === s.enabled : (latest(after, 'IsEnabled') === true) === s.enabled;
     } while (check === false && Date.now() < end);
-    // Within the same connection the Core doesn't always push the part's new state (12 Oct: switched off, still "on" here,
-    // "off" over a new connection). One more look over a fresh one before saying it didn't change.
-    if (check === false) {
-      const c2 = await fresh();
-      const z2 = findZone(c2, zoneName);
-      const e2 = outputsOf(c2, z2.oid)[0];
-      const after = e2 ? await dspOf(c2, e2) : null;
-      check = !after ? undefined : s.preset ? field(obj(c2, field(after, 'ActivePreset')), 'Name') === what.preset
-        : s.part ? dspParts(c2, after).find((x) => x.part === s.part)?.on === s.enabled : (field(after, 'IsEnabled') === true) === s.enabled;
-    }
     return { ok: check !== false, zone: z.name, ...what, note: check === false ? 'Roon said ok, but the DSP didn\'t change' : undefined };
   });
 }

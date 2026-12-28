@@ -4,7 +4,7 @@ import { Arg, buildArgs } from '../intern/proto/serializer';
 import { BinaryReader } from '../intern/proto/reader';
 import { BinaryWriter } from '../intern/proto/writer';
 import { withCore, RoonError } from '../core/session';
-import { Any, C, albumRow, clean, dateText, duration, field, flag, imageKey, items, obj, partialList, refList, resultRow, short, strings, untilField, untilLoaded, wait, trackArtist } from './graph';
+import { Any, C, albumRow, clean, dateText, duration, field, hearted, imageKey, items, obj, partialList, refList, resultRow, short, strings, untilField, untilLoaded, wait, trackArtist } from './graph';
 
 // ---- the streaming services ----
 export type Service = 'qobuz' | 'tidal';
@@ -214,7 +214,7 @@ export async function album(key: string, withCredits: boolean, withFileTags = fa
       trackArtist(c, r, t, al);
       const l = field(t, 'LengthSeconds'); if (typeof l === 'number') { r.length = duration(l); seconds += l; }
       if (formats && field(t, 'Format')) r.format = field(t, 'Format');
-      if (flag(field(t, 'IsFavorite'))) r.favorite = true;
+      if (hearted(c, t)) r.favorite = true;
       return r;
     });
     const out: Any = { album: albumRow(c, al) };
@@ -364,6 +364,7 @@ export async function bio(key: string, max: number, wiki: boolean) {
       return out.length ? out.slice(0, 12) : undefined;
     };
     const artist: Any = { key, name: field(p, 'Name') };
+    if (hearted(c, p)) artist.favorite = true;
     const country = field(p, 'Country'); if (country) artist.country = country;
     const from = field(p, 'BirthPlace'); if (from) artist.from = from;
     const ya = field(p, 'YearsActive'); if (Buffer.isBuffer(ya) && ya.length >= 2) { const y = new BinaryReader(Uint8Array.from(ya)).flexInt() >>> 16; if (y > 1000 && y < 3000) artist.active_since = y; }

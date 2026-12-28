@@ -290,10 +290,12 @@ export async function tracks(f: TrackFilters, sort: string | undefined, ascendin
   });
 }
 
-export async function artists(f: { text?: string; genre?: string; country?: string; period?: string; composers?: boolean; classical?: boolean }, sort: string | undefined, ascending: boolean | undefined, limit: number, offset: number) {
+export async function artists(f: { text?: string; genre?: string; country?: string; period?: string; composers?: boolean; classical?: boolean; favorites?: boolean }, sort: string | undefined, ascending: boolean | undefined, limit: number, offset: number) {
   return withCore(async (c) => {
     const m: Member[] = [];
-    if (f.classical) m.push(yes('RequireIsClassicalComposer')); else if (f.composers) m.push(yes('RequireIsComposer')); else m.push(yes('RequireIsMainPerformer'));
+    if (f.classical) m.push(yes('RequireIsClassicalComposer')); else if (f.composers) m.push(yes('RequireIsComposer'));
+    else if (!f.favorites) m.push(yes('RequireIsMainPerformer'));   // with a heart: anyone, also a composer or a side player
+    if (f.favorites) m.push(yes('RequireIsFavorite'));
     if (f.text) m.push(text('TextFilter', f.text));
     if (f.genre) m.push({ name: 'RequireGenres', propType: 23, value: textList(names(f.genre)) });
     if (f.country) m.push({ name: 'RequireCountries', propType: 23, value: textList([f.country]) });
