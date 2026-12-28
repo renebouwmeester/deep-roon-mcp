@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 mkdirSync('dist/tests', { recursive: true });
-const names = ['playlist-edit', 'locations', 'album-flags', 'library-check', 'lyrics', 'tags', 'rescan'];
+const names = ['playlist-edit', 'locations', 'album-flags', 'library-check', 'lyrics', 'tags', 'rescan', 'zone-settings'];
 for (const name of names) await build({ entryPoints: [`tests/${name}.test.ts`], outfile: `dist/tests/${name}.test.cjs`, bundle: true, platform: 'node', target: 'node18', format: 'cjs', logLevel: 'warning' });
 const result = spawnSync(process.execPath, ['--test', ...names.map((n) => `dist/tests/${n}.test.cjs`)], { stdio: 'inherit' });
 process.exit(result.status ?? 1);
