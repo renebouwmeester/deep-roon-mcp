@@ -4,6 +4,10 @@ import { executeEdit, planEdit, revisionOf, matchesPlan, snapshotOn, writeOn, pl
 import { registerPlaylistEditTools, PLAYLIST_WRITES } from '../src/tools/playlist-edit';
 import { formatMethodSignature } from '../src/intern/catalog/signature';
 import fixture from './fixtures/playlist-protocol.json';
+import { buildArgs, Arg } from '../src/intern/proto/serializer';
+import { BinaryReader } from '../src/intern/proto/reader';
+import { playTracksArgs, playTracksSignature } from '../src/roon/control';
+import type { C } from '../src/roon/graph';
 const baseEntries: Entry[] = [{ id: 'a', key: '11', oid: 10n }, { id: 'b', key: '22', oid: 11n }, { id: 'c', key: '11', oid: 12n }];
 function state(entries = baseEntries, name = 'Original'): Snapshot {
   return { key: 'aa', name, entries, writable: true, oid: 2n, service: 1n, revision: revisionOf('aa', name, entries) };
@@ -172,4 +176,24 @@ test('runtime read-only and opt-in guards reject before any Core connection', ()
     if (oldRo === undefined) delete process.env.DEEP_ROON_READ_ONLY; else process.env.DEEP_ROON_READ_ONLY = oldRo;
     if (oldFlag === undefined) delete process.env.DEEP_ROON_PLAYLIST_EDIT; else process.env.DEEP_ROON_PLAYLIST_EDIT = oldFlag;
   }
+});
+
+// roon_play_tracks: a whole list in one call.
+const playParams = Buffer.from([0xaa, 0xbb]), playProfile = new Uint8Array(16).fill(7);
+const playCore = { profile: () => playProfile, structArg: () => playParams } as unknown as C;
+
+test('PlayTracks has the signature Roon\'s own app sends', () => {
+  assert.equal(formatMethodSignature('Transport', 'PlayTracks', playTracksSignature),
+    'Sooloos.Broker.Api.Transport::PlayTracks(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.PlayParameters, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TrackBase>, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)');
+});
+
+test('the tracks go as one length-prefixed collection of references, in the order given', () => {
+  const tracks = [300n, 5n, 70000n, 5n];
+  const args = playTracksArgs(playCore, 9n, tracks, 4), head = Buffer.concat([buildArgs([Arg.ref(9n), Arg.sooid(playProfile)]), playParams]);
+  assert.deepEqual(args.subarray(0, head.length), head);
+  const r = new BinaryReader(Uint8Array.from(args.subarray(head.length)));
+  const body = tracks.map((t) => buildArgs([Arg.ref(t)]));
+  assert.equal(r.flexInt(), 1 + Buffer.concat(body).length);   // the length: the count and the references
+  assert.equal(r.flexInt(), 4);
+  assert.deepEqual(tracks.map(() => r.flexLong()), tracks);
 });
