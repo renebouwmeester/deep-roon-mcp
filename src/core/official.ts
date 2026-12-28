@@ -24,6 +24,7 @@ import RoonApiTransport from 'node-roon-api-transport';
 import { version } from '../../package.json';
 import { log } from './log';
 import { RoonError, Target } from './errors';
+import { extensionName } from './extension-name';
 import { pickByName } from './namematch';
 
 function configDir(): string {
@@ -71,7 +72,7 @@ export function startOfficial(target: Target): void {
   core = target;
   roon = new RoonApi({
     extension_id: 'nl.renebouwmeester.deep-roon-mcp',
-    display_name: 'Deep Roon MCP',
+    display_name: extensionName(),
     display_version: version,
     publisher: 'René Bouwmeester',
     email: 'https://github.com/renebouwmeester/deep-roon-mcp/issues',
@@ -166,7 +167,7 @@ export async function paired(ms = 8000): Promise<any> { // eslint-disable-line @
   connect();
   await new Promise<void>((resolve) => { waiting.push(resolve); setTimeout(resolve, ms).unref(); });
   if (transport) return transport;
-  throw new RoonError('Deep Roon MCP isn\'t enabled in Roon yet: open Roon › Settings › Extensions and click Enable next to "Deep Roon MCP" — once.', 'unavailable');
+  throw new RoonError(`Deep Roon MCP isn't enabled in Roon yet: open Roon › Settings › Extensions and click Enable next to "${extensionName()}" — once.`, 'unavailable');
 }
 
 export const officialZones = (): OfficialZone[] => [...zones.values()];
