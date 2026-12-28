@@ -50,7 +50,7 @@ const FOCUS = {
 type FocusArgs = { [K in keyof typeof FOCUS]?: z.infer<(typeof FOCUS)[K]> };
 const filters = (a: FocusArgs): fc.Filters => ({ ...a });
 
-export function registerLibraryTools(server: McpServer): void {
+export function registerLibraryTools(server: McpServer, playlistEdit?: boolean): void {
   // ---- Focus ----
   server.registerTool('roon_library', {
     title: 'Library (Focus)',
@@ -145,7 +145,7 @@ export function registerLibraryTools(server: McpServer): void {
   }, ({ key, zone: zn, mode: m, profile: p }) => run(() => asProfile(p, () => home.playMix(key, zn, m ?? 'now'))));
 
   // ---- playlists ----
-  registerPlaylistEditTools(server);
+  registerPlaylistEditTools(server, playlistEdit);
   server.registerTool('roon_playlists', {
     title: 'Playlists',
     description: 'The playlists in the user\'s Roon: their own Roon playlists, Qobuz and TIDAL playlists they added, and editorial ones — each with a `key` for roon_playlist and roon_play_playlist, the number of tracks, and whether it is read-only.',

@@ -194,9 +194,22 @@ ChatGPT on the web can't run a server on your computer — use the desktop app.
 ```
 
 The same settings as environment variables: `ROON_HOST` (the Core's address, empty = find it), `ROON_PROFILE` (a Roon profile
-by name, empty = the first; see below), `DEEP_ROON_TOOLS=essentials`,
+by name, empty = the first; see below), `DEEP_ROON_TOOLS` (see below; `essentials` for the seventeen essential tools),
 `DEEP_ROON_INTERNAL=off`, `DEEP_ROON_READ_ONLY=library` (nothing changes the library; playing works) or `DEEP_ROON_READ_ONLY=all`
 (Deep Roon only looks: no playing, queueing or zone changes either; any other value except `off` means `library`), `DEEP_ROON_PLAYLIST_EDIT=1` (the playlist edits). Leave out what you don't need. VS Code calls the block `"servers"` instead of `"mcpServers"`.
+
+**Filtering tools with `DEEP_ROON_TOOLS`.** Leave it unset (or `all`, `off`, `false`, `0`, `no`) for all tools, or give a
+comma-separated list of built-in groups and/or individual tools:
+
+- **Groups** (never start with `roon_`): `essentials` (17 core tools), `read` (read-only tools), `playback` (play, queue and zone control), `playlist-write` (`roon_playlist_create` + playlist edits), `library-write` (all library, tag, flag, DSP and playlist writes — includes `playlist-write`).
+- **Individual tools**: any token starting with `roon_` names a tool directly (e.g. `roon_search,roon_album,roon_playlist_create`).
+- **Example** (read, playback, and creating/adding to playlists only):
+
+  ```sh
+  DEEP_ROON_PLAYLIST_EDIT=1 DEEP_ROON_TOOLS=read,playback,roon_playlist_create,roon_playlist_add_tracks
+  ```
+
+- **Safety precedence, `roon_status` & typos**: `DEEP_ROON_READ_ONLY`, `DEEP_ROON_INTERNAL=off` and `DEEP_ROON_PLAYLIST_EDIT=1` always take precedence over `DEEP_ROON_TOOLS`. `roon_status` is always kept registered for diagnostics. Unknown group or tool names log a warning to `stderr` at startup and are ignored (a list with only unknown names exposes only `roon_status`).
 
 Then, once, in Roon: Settings › Extensions › **Enable** next to "Deep Roon MCP". Until then the tools say so.
 

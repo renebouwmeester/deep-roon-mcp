@@ -3,13 +3,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { playlistEdit, playlistEditOn, playlistSnapshot } from '../roon/playlist-edit';
 import { run } from './run';
 export const PLAYLIST_WRITES = ['roon_playlist_add_tracks', 'roon_playlist_remove_tracks', 'roon_playlist_reorder_tracks', 'roon_playlist_rename'];
-export function registerPlaylistEditTools(server: McpServer) {
+export function registerPlaylistEditTools(server: McpServer, playlistEditEnabled = playlistEditOn()) {
   server.registerTool('roon_playlist_snapshot', {
     title: 'Complete playlist snapshot',
     description: 'Read a complete playlist by exact key from roon_playlists. Returns a revision, whether it can be edited (`writable`), where it lives (`service`) and an id for each track occurrence, including duplicates. Use these for edits; display row numbers and track keys do not identify occurrences.',
     inputSchema: { key: z.string().min(1) }, annotations: { readOnlyHint: true, openWorldHint: false },
   }, ({ key }) => run(() => playlistSnapshot(key)));
-  if (!playlistEditOn()) return;
+  if (!playlistEditEnabled) return;
   const common = { key: z.string().min(1), revision: z.string().regex(/^[a-f0-9]{64}$/), confirm: z.literal(true) };
   const items = z.array(z.string().min(1)).min(1).max(200);
   const before = z.string().min(1).optional().describe('Insert before this occurrence id; omit to place at the end.');
