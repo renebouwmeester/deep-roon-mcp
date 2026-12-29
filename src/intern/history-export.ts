@@ -2,7 +2,7 @@ import { CatalogParam } from './catalog/signature';
 import { readFlexLong } from './proto/flex';
 import { PropertyType, RoonObject } from './proto/objects';
 import { CallResult } from './proto/remoting';
-import { Arg, buildArgs, inlineStruct } from './proto/serializer';
+import { Arg, buildArgs } from './proto/serializer';
 import { BinaryWriter } from './proto/writer';
 
 const SIG_RETAIN_PAGE =
@@ -20,7 +20,6 @@ interface HistoryGraph {
 }
 
 interface HistoryRemoting {
-  defineType(typeName: string, members?: { name: string; propType: number }[]): number;
   callMethod(objectId: bigint | number, signature: string, args: Buffer): Promise<CallResult>;
   callMethodNoReply(objectId: bigint | number, signature: string, args: Buffer): void;
 }
@@ -196,17 +195,16 @@ function validateOptions(options: HistoryExportOptions): Required<Omit<HistoryEx
  * Export play history through the read-only VirtualHistoryQuery lifecycle.
  * Page membership, identity, and Time are fail-closed. Display references get
  * a bounded hydration window and are reported as skips if still unresolved.
- * Use a fresh client graph: query membership cannot be recovered reliably from
- * a graph that already contains HistoryPlay objects from an earlier query.
+ * Membership comes from the query's own VirtualQueryElement<HistoryPlay> objects: Roon makes new ones for every query,
+ * also for plays it sent before (measured 28 Dec 2026), so an earlier history on this connection is no trouble.
  */
 export async function exportPlayHistory(
   client: HistoryExportClient,
   options: HistoryExportOptions
 ): Promise<HistoryExportResult> {
   const { limit, pageSize, timeoutMs, pollIntervalMs } = validateOptions(options);
-  if (client.graph.findByType('HistoryPlay').length > 0) {
-    throw new Error('history export requires a fresh client graph with no HistoryPlay objects');
-  }
+  const elements = () => client.graph.findByType('VirtualQueryElement<Sooloos.Broker.Api.HistoryPlay>');
+  const earlier = new Set(elements().map((e) => e.oid));
 
   // A .NET DateTime? as Roon reads it: present, then DateTime.ToBinary — the ticks with Kind = Utc in the top bits.
   const dateField = (which: 'MinPlayDate' | 'MaxPlayDate', d: Date) => ({
@@ -218,9 +216,8 @@ export async function exportPlayHistory(
     ...(options.minDate ? [dateField('MinPlayDate', options.minDate)] : []),
     ...(options.maxDate ? [dateField('MaxPlayDate', options.maxDate)] : []),
   ];
-  const criteria = dates.length
-    ? client.structArg('Sooloos.Broker.Api.HistoryQueryCriteria', dates)
-    : inlineStruct(client.remoting.defineType('Sooloos.Broker.Api.HistoryQueryCriteria', []));
+  // Also without dates: a type is declared once per connection, so always in full.
+  const criteria = client.structArg('Sooloos.Broker.Api.HistoryQueryCriteria', dates);
   const params = client.structArg('Sooloos.Broker.Api.VirtualQueryParameters', [
     {
       name: 'int Sooloos.Broker.Api.VirtualQueryParameters::PageSize',
@@ -262,12 +259,15 @@ export async function exportPlayHistory(
     const target = Math.min(total, limit);
     if (target === 0) return { total, events: [], skipped: 0, duplicates: 0 };
 
-    const plays = new Map<string, RoonObject>();
+    const plays = new Map<bigint, RoonObject>(); // by element
     const snapshottedOids = new Set<string>();
     const snapshots: HistorySnapshot[] = [];
     const harvest = (): number => {
-      for (const play of client.graph.findByType('HistoryPlay')) {
-        plays.set(play.oid.toString(), play);
+      for (const e of elements()) {
+        if (earlier.has(e.oid) || plays.has(e.oid)) continue;
+        const ref = refOf(field(e, '::Data'));
+        const play = ref === undefined ? undefined : client.graph.getObject(ref);
+        if (play) plays.set(e.oid, play);
       }
       return plays.size;
     };
