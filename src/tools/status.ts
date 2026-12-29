@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { version } from '../../package.json';
 import { findTarget } from '../core/session';
 import { isPaired, paired as waitPaired } from '../core/official';
+import { extensionName } from '../core/extension-name';
 import { selfTest, selfTestResults, updateInfo, updateLine, selfTestSettling } from '../core/status';
 import { runSelfTest } from '../roon/selftest';
 import { run } from './run';
@@ -53,7 +54,7 @@ export function registerStatusTool(server: McpServer, internal: boolean, debug =
     const checks = selfTestResults();
     return {
       deep_roon_mcp: version, update: updateLine(), newer_version: updateInfo() ?? undefined,
-      core, enabled_in_roon: paired || 'not yet: Roon › Settings › Extensions › Enable next to "Deep Roon MCP"',
+      core, enabled_in_roon: paired || `not yet: Roon › Settings › Extensions › Enable next to "${extensionName()}"`,
       internal_protocol: internal ? (checks ? (checks.every((c) => c.ok) ? 'works' : 'partly broken — see self_test')
         : settling > 0 ? `the Core just updated — the self-test runs again in about ${Math.ceil(settling / 60)} min, once Roon has settled`
         : 'not tested yet') : 'switched off (only the official API)',

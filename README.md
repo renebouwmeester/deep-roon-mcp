@@ -196,7 +196,8 @@ ChatGPT on the web can't run a server on your computer — use the desktop app.
 The same settings as environment variables: `ROON_HOST` (the Core's address, empty = find it), `ROON_PROFILE` (a Roon profile
 by name, empty = the first; see below), `DEEP_ROON_TOOLS` (see below; `essentials` for the seventeen essential tools),
 `DEEP_ROON_INTERNAL=off`, `DEEP_ROON_READ_ONLY=library` (nothing changes the library; playing works) or `DEEP_ROON_READ_ONLY=all`
-(Deep Roon only looks: no playing, queueing or zone changes either; any other value except `off` means `library`), `DEEP_ROON_PLAYLIST_EDIT=1` (the playlist edits). Leave out what you don't need. VS Code calls the block `"servers"` instead of `"mcpServers"`.
+(Deep Roon only looks: no playing, queueing or zone changes either; any other value except `off` means `library`), `DEEP_ROON_PLAYLIST_EDIT=1` (the playlist edits),
+`DEEP_ROON_NAME` (the name Roon lists under Settings › Extensions, to tell two copies apart, for example `Deep Roon MCP (server)`; empty = `Deep Roon MCP`). Leave out what you don't need. VS Code calls the block `"servers"` instead of `"mcpServers"`.
 
 **Filtering tools with `DEEP_ROON_TOOLS`.** Leave it unset (or `all`, `off`, `false`, `0`, `no`) for all tools, or give a
 comma-separated list of built-in groups and/or individual tools:
@@ -211,7 +212,7 @@ comma-separated list of built-in groups and/or individual tools:
 
 - **Safety precedence, `roon_status` & typos**: `DEEP_ROON_READ_ONLY`, `DEEP_ROON_INTERNAL=off` and `DEEP_ROON_PLAYLIST_EDIT=1` always take precedence over `DEEP_ROON_TOOLS`. `roon_status` is always kept registered for diagnostics. Unknown group or tool names log a warning to `stderr` at startup and are ignored (a list with only unknown names exposes only `roon_status`).
 
-Then, once, in Roon: Settings › Extensions › **Enable** next to "Deep Roon MCP". Until then the tools say so.
+Then, once, in Roon: Settings › Extensions › **Enable** next to "Deep Roon MCP" (or your `DEEP_ROON_NAME`). Until then the tools say so.
 
 **Roon profiles.** The play history, most played, Daily Picks, Daily Mixes, New for you, favourites and Listen Later belong to
 a Roon profile. Deep Roon is a Roon remote of its own, like each Roon app, so switching profiles in a Roon app doesn't change
