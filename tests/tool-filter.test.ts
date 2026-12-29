@@ -377,3 +377,30 @@ test('MCP tools/call rejects tools filtered out by DEEP_ROON_TOOLS', async () =>
     }
   });
 });
+
+test('an argument the tool does not have is refused by name, and nothing is run', async () => {
+  await withEnvAsync({ DEEP_ROON_PLAYLIST_EDIT: '1', DEEP_ROON_DEBUG: '1' }, async () => {
+    const server = buildServer(true, parseToolFilter(undefined, undefined), 'off');
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'arguments-test', version: '0.0.0' });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const { tools } = await client.listTools();
+      assert.equal(tools.length, ALL_KNOWN_TOOLS.size);
+      for (const t of tools) {
+        // The schema says so too, except for the tools without arguments: they ignore one.
+        const names = Object.keys(t.inputSchema.properties ?? {});
+        if (!names.length) { assert.notEqual(t.inputSchema.additionalProperties, false, t.name); continue; }
+        assert.equal(t.inputSchema.additionalProperties, false, t.name);
+        const res = await client.callTool({ name: t.name, arguments: { no_such: 1 } });
+        assert.equal(res.isError, true, t.name);
+        assert.ok(JSON.stringify(res.content).includes(`no argument \\"no_such\\"; it has: ${names.join(', ')}`), `${t.name}: ${JSON.stringify(res.content)}`);
+      }
+      const paging = await client.callTool({ name: 'roon_playlist', arguments: { key: 'aa', offset: 100 } });
+      assert.match(JSON.stringify(paging.content), /no argument \\"offset\\"; it has: key, limit/);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});

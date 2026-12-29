@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
 import { registerReadTools } from './tools/read';
 import { registerControlTools } from './tools/control';
 import { registerLibraryTools } from './tools/library';
@@ -26,6 +27,16 @@ export function registerAllTools(server: McpServer, internal: boolean, opts?: Se
   if (internal) registerLibraryTools(server, opts?.playlistEdit);
 }
 
+/** An argument a tool doesn't have is an error. Zod drops it without a word otherwise, and the caller takes the answer for
+ *  what it asked: a script paging roon_playlist with an `offset` got the first page again and again. A tool without any
+ *  arguments stays lenient: some clients send a dummy one there. */
+function strictArguments(cfg: { inputSchema?: z.ZodRawShape }) {
+  const names = Object.keys(cfg.inputSchema ?? {});
+  if (!names.length) return cfg;
+  const error = (issue: { code?: string; keys?: unknown }) => (issue.code === 'unrecognized_keys' ? `no argument ${(issue.keys as string[]).map((k) => `"${k}"`).join(', ')}; it has: ${names.join(', ')}` : undefined);
+  return { ...cfg, inputSchema: z.strictObject(cfg.inputSchema!, { error }) };
+}
+
 /** The server with its tools, as the switches say. */
 export function buildServer(internal: boolean, toolFilter: ToolFilter, readOnly: ReadOnly = 'off', opts?: ServerOptions): McpServer {
   let instructions = INSTRUCTIONS;
@@ -40,16 +51,13 @@ export function buildServer(internal: boolean, toolFilter: ToolFilter, readOnly:
     instructions += '\n- Tool filter (set by the user via DEEP_ROON_TOOLS): only the enabled subset of tools is exposed — don\'t promise anything you don\'t have a tool for; say it isn\'t enabled.';
   }
   const server = new McpServer({ name: 'deep-roon-mcp', title: 'Deep Roon MCP', version, websiteUrl: 'https://github.com/renebouwmeester/deep-roon-mcp' }, { instructions });
-  const filtering = toolFilter.active || readOnly !== 'off';
   const keep = (name: string) => toolFilter.allow(name) && !(readOnly !== 'off' && LIBRARY_WRITES.has(name)) && !(readOnly === 'all' && PLAYBACK.has(name));
-  const target = filtering
-    ? ({
-        registerTool: (name: string, cfg: unknown, cb: unknown) => {
-          if (!keep(name)) return undefined;
-          return (server.registerTool as Function).call(server, name, cfg, cb);
-        },
-      } as unknown as McpServer)
-    : server;
+  const target = {
+    registerTool: (name: string, cfg: { inputSchema?: z.ZodRawShape }, cb: unknown) => {
+      if (!keep(name)) return undefined;
+      return (server.registerTool as Function).call(server, name, strictArguments(cfg), cb);
+    },
+  } as unknown as McpServer;
   registerAllTools(target, internal, opts);
   return server;
 }
