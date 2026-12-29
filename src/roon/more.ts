@@ -9,7 +9,7 @@ import { withCore, RoonError } from '../core/session';
 import { officialZone } from '../core/official';
 import { log } from '../core/log';
 import { Any, C, albumRow, clean, dotnetDate, duration, field, flag, hearted, imageKeys, items, latest, localTime, obj, resultRow, short, untilField, untilLoaded, wait, imageKey, trackArtist } from './graph';
-import { findAlbum, findTracks, fullAlbum, performer, shelf, streaming } from './library';
+import { findAlbum, findTracks, fullAlbum, performer, requirePlayable, shelf, streaming } from './library';
 import * as tidal from './tidal';
 import { playlistKey } from './tidal';
 import { currentEndpoints, findZone, zoneNames } from './zones';
@@ -95,7 +95,7 @@ export async function playPlaylist(key: string, zoneName: string, how: How, shuf
 export async function playlistCreate(name: string, keys: string[]) {
   return withCore(async (c) => {
     const { service } = allPlaylists(c);
-    await findTracks(c, keys);    // do they exist? (an unknown key is an error, not half a playlist)
+    requirePlayable(c, await findTracks(c, keys), keys);    // do they exist, and play? (an unknown key is an error, not half a playlist)
     const res = await c.call('Playlists', 'CreatePlaylistFromMediaIds',
       [{ type: 'Profile', name: 'profile' }, { type: 'string', name: 'name' }, { type: 'string', name: 'description' }, { type: 'bool', name: 'overwrite_on_duplicate_name' },
        { type: 'IEnumerable<long>', name: 'mediaids' }, { type: 'ResultCallback<Playlist>', name: 'cb_result' }],

@@ -11,7 +11,7 @@ The four write tools are opt-in with `DEEP_ROON_PLAYLIST_EDIT=1`. Both normal `D
 
 The user's own playlists are editable: `PlaylistType` Sooloos=5 (Roon), Tidal=10 and Qobuz=12. Imported, editorial, smart, KKBox and read-only playlists are refused; the editorial playlists of Qobuz and TIDAL carry IsReadOnly. Roon's sparse objects omit default false booleans: an omitted IsReadOnly is accepted only with the server's explicit bool schema and complete validated playlist membership. Explicit true or unknown/wrong schema is refused.
 
-Each request reads the complete state, validates added track keys, then rechecks the revision immediately before one write. Session-local object references come from that final snapshot. Every write reads the full result back and verifies name, track order and surviving occurrence identities. An acknowledgement alone never produces success. Uncertain results are never automatically retried or rolled back.
+Each request reads the complete state, validates added track keys (known to Roon, and not greyed out there), then rechecks the revision immediately before one write. Session-local object references come from that final snapshot. Every write reads the full result back and verifies name, track order and surviving occurrence identities. An acknowledgement alone never produces success. Uncertain results are never automatically retried or rolled back.
 
 ## Qobuz and TIDAL playlists
 

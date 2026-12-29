@@ -4,7 +4,7 @@ import { Arg, buildArgs } from '../intern/proto/serializer';
 import { BinaryReader } from '../intern/proto/reader';
 import { BinaryWriter } from '../intern/proto/writer';
 import { withCore, RoonError } from '../core/session';
-import { Any, C, albumRow, clean, dateText, duration, field, hearted, imageKey, items, obj, partialList, refList, resultRow, short, strings, untilField, untilLoaded, wait, trackArtist } from './graph';
+import { Any, C, albumRow, clean, dateText, duration, field, hearted, imageKey, items, latest, obj, partialList, refList, resultRow, short, strings, untilField, untilLoaded, wait, trackArtist } from './graph';
 
 // ---- the streaming services ----
 export type Service = 'qobuz' | 'tidal';
@@ -171,6 +171,21 @@ export async function findTracks(c: C, keys: string[], lenient = false): Promise
   if (gone.length && lenient) return tracks;   // nulls where Roon no longer knows the key
   if (gone.length) throw new RoonError(`Roon doesn't know ${gone.length} of the ${keys.length} tracks (keys ${gone.join(', ')})`, 'not_found');
   return tracks;
+}
+
+/** Refuses tracks Roon shows greyed out: withdrawn or region-locked at the service, or the file is missing. Roon takes them
+ *  into a playlist without a word, as rows that cannot play. Roon leaves false out, so an absent flag counts as false only where
+ *  the type declares it as a bool (as in writablePlaylist), and the last push counts, not the merged fields (#10). */
+export function requirePlayable(c: C, tracks: Any[], keys: string[]): void {
+  // A track can be in the graph more than once, from different moments: the newest object speaks.
+  const newest = new Map<string, Any>();
+  for (const o of c.graph.objects.values()) if (/\.Track(Lite)?$/.test(o.typeName) && field(o, 'Title') !== undefined) newest.set(String(field(o, 'TrackId') ?? ''), o);
+  const isFalse = (t: Any, name: string): boolean => {
+    const v = latest(t, name);
+    return v === false || (v === undefined && c.graph.types.get(t.typeId)?.members.some((m) => m.name.endsWith(`::${name}`) && m.propType === 2) === true);
+  };
+  const bad = [...new Set(keys)].map((k) => ({ k, t: newest.get(k) ?? tracks[keys.indexOf(k)] })).filter(({ t }) => t && (isFalse(t, 'IsAvailable') || isFalse(t, 'IsPlayable')));
+  if (bad.length) throw new RoonError(`Not available in Roon (withdrawn or region-locked at the streaming service, or the file is missing), so nothing was changed: ${bad.map(({ k, t }) => `${field(t, 'Title') ?? '?'} (${k})`).join(', ')}. Leave them out, or look for a playable version with roon_versions or roon_search.`, 'invalid');
 }
 
 /** The full album (Library::GetAlbum, also for a Qobuz album outside the library), or null. */
