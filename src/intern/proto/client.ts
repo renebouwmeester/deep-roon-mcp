@@ -40,12 +40,28 @@ export interface RoonClientOptions {
    * pushes into the graph on connect — pass this only to pin a specific
    * profile on a multi-profile Core. */
   profileSooid?: Buffer;
-  /** ms to wait for the object graph to settle after getService. */
+  /** At most this many ms for the object graph to settle after getService. */
   settleMs?: number;
 }
 
 // The root service guid (stable). getService(root) populates the object graph.
 const ROOT_SERVICE_GUID = Buffer.from('bcd36e8478a3e111b2725b4a6188709b', 'hex');
+
+/** What every question needs. The Core sends it all before it answers the root service request (measured 28 Dec 2026, five
+ *  connections: 368 objects at the answer, after 0.15 to 0.4 s; at most one more in the next 3 s). */
+const NEEDED = ['Profile', 'Library', 'Transport'];
+const QUIET_MS = 100;
+
+/** Waits until the graph has what's needed and nothing new came for a moment; at most `ms`, as long as it always waited. */
+export async function settled(graph: { objects: { size: number }; findByType(name: string): unknown[] }, ms: number): Promise<void> {
+  const end = Date.now() + ms;
+  let size = -1, since = Date.now();
+  while (Date.now() < end) {
+    if (graph.objects.size !== size) { size = graph.objects.size; since = Date.now(); }
+    else if (Date.now() - since >= QUIET_MS && NEEDED.every((n) => graph.findByType(n).length > 0)) return;
+    await new Promise((r) => setTimeout(r, Math.min(20, Math.max(1, end - Date.now()))));
+  }
+}
 
 export class RoonClient {
   readonly conn: RoonConnection;
@@ -104,7 +120,7 @@ export class RoonClient {
     this.keepalive = setInterval(() => { this.remoting.ping().catch(() => this.stopKeepalive()); }, 10000);
     this.keepalive.unref?.();
     await this.remoting.getService(ROOT_SERVICE_GUID);
-    await new Promise((r) => setTimeout(r, this.settleMs));
+    await settled(this.graph, this.settleMs);
   }
 
   close(): void {
