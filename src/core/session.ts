@@ -28,7 +28,7 @@ export function afterFirstConnect(f: () => Promise<void>): void { onFirstConnect
 // The Roon profile (7 Nov 2026, forum: "after switching profiles in Roon, roon_history still returns the history of my
 // first profile"). Each Roon app is a remote with its own profile; so is Deep Roon. ROON_PROFILE (a name) chooses it
 // for everything; a tool's `profile` argument for one question — carried through the call's awaits by
-// AsyncLocalStorage, so a function that waits, or opens a fresh connection (the history), keeps it. Neither: the first.
+// AsyncLocalStorage, so a function that waits keeps it. Neither: the first.
 const asked = new AsyncLocalStorage<string>();
 export function asProfile<T>(name: string | undefined, work: () => Promise<T>): Promise<T> { return name?.trim() ? asked.run(name.trim(), work) : work(); }
 let wanted: string | undefined;
@@ -160,13 +160,7 @@ export function withCore<T>(work: (c: RoonClient) => Promise<T>): Promise<T> {
   return task;
 }
 
-/** A fresh connection inside withCore (the play history wants a graph without earlier plays). */
-export async function fresh(): Promise<RoonClient> {
-  close('a fresh graph');
-  const c = await open(); chooseProfile(c); return c;
-}
-
-/** Close after this question (the history leaves its plays in the graph). */
+/** Close after this question (the top lists leave the whole history in the graph). */
 export function closeSoon(reason: string): void { close(reason); }
 
 export function shutdown(): void { renewer.stop(); close('shutting down'); }

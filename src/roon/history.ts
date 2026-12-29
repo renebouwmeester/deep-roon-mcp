@@ -1,7 +1,9 @@
 // Roon's own play history (Library::VirtualHistoryQuery, through src/intern/history-export) and the top lists counted
-// over all of it. The export wants a graph without earlier plays: a fresh connection, closed again afterwards.
+// over all of it. The connection stays open after
+// roon_history, so the next question doesn't have to connect again; after the top lists it closes: they leave the whole
+// history in the graph.
 import { exportPlayHistory } from '../intern';
-import { withCore, fresh, closeSoon } from '../core/session';
+import { withCore, closeSoon } from '../core/session';
 import { Any, clean, field, imageKey, localTime, obj } from './graph';
 import { findTracks } from './library';
 
@@ -12,8 +14,7 @@ const PAGE = 500, BUDGET_MS = 45_000;
 const at = (e: { playedAt: string }) => Date.parse(e.playedAt);
 
 export async function history(limit: number, offset = 0, before?: string, since?: string) {
-  return withCore(async (first) => {
-    const c = first.graph.findByType('HistoryPlay').length > 0 ? await fresh() : first;
+  return withCore(async (c) => {
     const n = Math.min(Math.max(0, limit), 500), skip = Math.max(0, offset);
     const cutoff = before ? Date.parse(before) : null;
     // `before` goes to Roon itself (MaxPlayDate): the query starts at that date, however far back.
@@ -29,7 +30,6 @@ export async function history(limit: number, offset = 0, before?: string, since?
       const tracks = await findTracks(c, keys, true).catch(() => [] as Any[]);
       for (const t of tracks) if (t) byKey.set(String(field(t, 'TrackId')), t);
     }
-    closeSoon('after the history');
     const oldest = all.events.length ? localTime(at(all.events[all.events.length - 1])) : null;
     return {
       total: out.total ?? null,
@@ -47,13 +47,12 @@ export async function history(limit: number, offset = 0, before?: string, since?
 
 /** Most played albums, artists or tracks over the whole history; a play counts when at least half was heard. */
 export async function top(what: 'albums' | 'artists' | 'tracks', limit: number, since?: string, until?: string) {
-  return withCore(async (first) => {
-    const c = first.graph.findByType('HistoryPlay').length > 0 ? await fresh() : first;
+  return withCore(async (c) => {
     const from = since ? Date.parse(since) : null;
     // The whole history (no longer the newest 20,000); with `since` it stops at the first page older than that date.
     const out = await exportPlayHistory(c, { limit: Number.MAX_SAFE_INTEGER, pageSize: PAGE, timeoutMs: 15_000, deadline: Date.now() + BUDGET_MS,
       minDate: from === null ? undefined : new Date(from), maxDate: until ? new Date(Date.parse(until)) : undefined });
-    closeSoon('after the history');
+    closeSoon('after the top lists');
     const count = new Map<string, { plays: number; last: number; title?: string; album?: string; artist: string }>();
     let counted = 0, earliest: number | null = null;
     for (const e of out.events) {
