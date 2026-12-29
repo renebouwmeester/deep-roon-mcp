@@ -8,6 +8,7 @@ import { buildArgs, Arg } from '../src/intern/proto/serializer';
 import { BinaryReader } from '../src/intern/proto/reader';
 import { playTracksArgs, playTracksSignature } from '../src/roon/control';
 import type { C } from '../src/roon/graph';
+import { RoonError } from '../src/core/errors';
 const baseEntries: Entry[] = [{ id: 'a', key: '11', oid: 10n }, { id: 'b', key: '22', oid: 11n }, { id: 'c', key: '11', oid: 12n }];
 function state(entries = baseEntries, name = 'Original'): Snapshot {
   return { key: 'aa', name, entries, writable: true, oid: 2n, service: 1n, revision: revisionOf('aa', name, entries) };
@@ -116,6 +117,12 @@ test('snapshot freshly resolves playlist and complete occurrence list without di
 test('snapshot accepts a fully loaded empty playlist', async () => assert.equal((await snapshotOn(graphCore({ empty: true }).core, 'aa', 0)).entries.length, 0));
 for (const options of [{ count: 4 }, { itemCount: 4 }, { missingTrack: true }]) test('incomplete snapshot refuses to target edits', async () => {
   await assert.rejects(snapshotOn(graphCore(options).core, 'aa', 0), /incomplete/);
+});
+// A RoonError 'invalid' leaves the connection open (withCore); any other one closes it.
+for (const [status, kind] of [['InvalidOperation', 'invalid'], ['NetworkError', 'roon']] as const) test(`GetItems answered with ${status} is an error of kind ${kind}`, async () => {
+  const { core } = graphCore(); const call = core.call.bind(core);
+  core.call = (async (...a: Parameters<typeof call>) => a[1] === 'GetItems' ? { status, success: false, payload: Buffer.alloc(0) } : call(...a)) as typeof call;
+  await assert.rejects(snapshotOn(core, 'aa', 0), (e: any) => e instanceof RoonError && e.kind === kind && e.message.includes(status));
 });
 for (const options of [{ readOnly: true }, { type: 1 }, { type: 6 }, { type: 10, readOnly: true }, { type: 12, readOnly: true }, { type: 13 }, { type: 14 }, { type: 15 }]) test('imported/read-only/editorial/smart playlist is never writable', async () => {
   assert.equal((await snapshotOn(graphCore(options).core, 'aa', 0)).writable, false);

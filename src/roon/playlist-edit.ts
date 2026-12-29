@@ -62,7 +62,8 @@ export async function snapshotOn(c: C, key: string, timeoutMs = 3000): Promise<S
   }
   if (!p || playlistKey(p).toLowerCase() !== key.toLowerCase() || typeof field(p, 'Name') !== 'string') throw new RoonError('Incomplete playlist identity');
   const result = await c.call('Playlist', 'GetItems', [{ type: 'ResultCallback<Query<PlaylistItem>>', name: 'cb' }], Buffer.alloc(0), p.oid);
-  if (!result.success) throw new RoonError(`Cannot read playlist items (${result.status})`);
+  // InvalidOperation is Roon's answer for a smart playlist: nothing is wrong with the connection, so it stays open.
+  if (!result.success) throw new RoonError(`Cannot read playlist items (${result.status})`, result.status === 'InvalidOperation' ? 'invalid' : 'roon');
   const query = c.graph.decodeReturnValue(Uint8Array.from(result.payload));
   for (;;) {
     const q = obj(c, query); const f = q?.fields;
