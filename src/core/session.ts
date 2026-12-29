@@ -10,6 +10,7 @@ import { brokerId, coreInfo, findCores } from './discover';
 import { RoonError, Target } from './errors';
 import { paired, startOfficial, coreReachable, onCorePaired } from './official';
 import { log } from './log';
+import { Renewer } from './renew';
 import { resetSelfTest } from './status';
 
 export { RoonError } from './errors';
@@ -103,6 +104,14 @@ function close(reason: string): void {
 
 async function open(): Promise<RoonClient> {
   if (client) return client;
+  const c = await dial();
+  client = c;
+  if (onFirstConnect) { const f = onFirstConnect; onFirstConnect = null; setTimeout(() => { f().catch(() => {}); }, 0); }
+  return c;
+}
+
+/** A new connection, not in use yet. */
+async function dial(): Promise<RoonClient> {
   const t = await findTarget();
   // The user's consent first: the extension enabled in Roon (see official.ts). Not paired and the Core gone from its old
   // address (discovery mode): search again next time, instead of asking the old address forever (15 Nov 2026).
@@ -115,11 +124,23 @@ async function open(): Promise<RoonClient> {
   // A handshake that worked but a connect() that didn't (getService timed out): close it, or its 10-s keepalive keeps an
   // orphan session alive on the Core, one more with every retry (15 Nov 2026).
   catch (e) { try { c.close(); } catch { /* closed */ } target = null; throw new RoonError(`Can't connect to Roon's internal protocol at ${t.host}:${INTERNAL_PORT} (${(e as Error).message})`, 'unavailable'); }
-  client = c;
   log(`connected to the Core in ${Date.now() - t0} ms — ${c.graph.objects.size} objects`);
-  if (onFirstConnect) { const f = onFirstConnect; onFirstConnect = null; setTimeout(() => { f().catch(() => {}); }, 0); }
   return c;
 }
+
+/** A connection that has grown big is replaced between two questions (see renew.ts). */
+const renewer = new Renewer<RoonClient>({
+  current: () => client,
+  dial,
+  between: (change) => { const task = queue.then(change); queue = task.catch(() => {}); return task; },
+  use: (next, old) => {
+    log(`a new connection takes over: the old one held ${old.graph.objects.size} objects`);
+    client = next;
+    try { old.close(); } catch { /* closed */ }
+  },
+  drop: (c) => { try { c.close(); } catch { /* closed */ } },
+  failed: (e) => log(`no new connection yet (${e.message}); the old one stays`),
+});
 
 /** One question to the Core: queued, with the open connection or a new one; then the idle clock starts again. */
 export function withCore<T>(work: (c: RoonClient) => Promise<T>): Promise<T> {
@@ -133,7 +154,7 @@ export function withCore<T>(work: (c: RoonClient) => Promise<T>): Promise<T> {
       if (!(e instanceof RoonError && (e.kind === 'not_found' || e.kind === 'invalid'))) close('after an error');
       throw e;
     }
-    finally { if (client) idleTimer = setTimeout(() => close('two minutes quiet'), IDLE_MS); }
+    finally { if (client) { idleTimer = setTimeout(() => close('two minutes quiet'), IDLE_MS); void renewer.check(); } }
   });
   queue = task.catch(() => {});
   return task;
@@ -148,4 +169,4 @@ export async function fresh(): Promise<RoonClient> {
 /** Close after this question (the history leaves its plays in the graph). */
 export function closeSoon(reason: string): void { close(reason); }
 
-export function shutdown(): void { close('shutting down'); }
+export function shutdown(): void { renewer.stop(); close('shutting down'); }
