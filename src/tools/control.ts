@@ -31,7 +31,7 @@ export function registerControlTools(server: McpServer, internal = true): void {
   reg('roon_play_tracks', {
     title: 'Play tracks',
     description: 'Play a running order of tracks on a Roon zone: track `keys` from roon_search (`kind: "track"`) or roon_album, in the order given — gather all keys first, then call this once with the whole list. `mode`: `now` (default: the first plays at once, the rest follow), `next` or `queue`. Pick the plain album version of a track unless a remaster, mix or live version is asked for. Only on an explicit request, never as a probe.',
-    inputSchema: { keys: z.array(z.string()).min(1).max(60).describe('Track keys, in playing order.'), zone, mode },
+    inputSchema: { keys: z.array(z.string()).min(1).max(200).describe('Track keys, in playing order.'), zone, mode },
     annotations: PLAYS,
   }, ({ keys, zone: zn, mode: m }) => run(() => ctl.playTracks(keys, zn, m ?? 'now')));
 

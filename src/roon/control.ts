@@ -38,6 +38,16 @@ function playTrack(c: C, zone: bigint, track: bigint, p: number) {
      { type: 'ResultCallback<PlayFeedback>', name: 'cb' }], args, c.serviceOid('Transport'));
 }
 
+/** A whole list in one call, as Roon's own app sends a selection (Transport::PlayTracks; the tracks are a length-prefixed collection of bare references). */
+export function playTracksArgs(c: C, zone: bigint, tracks: bigint[], p: number): Buffer {
+  return Buffer.concat([buildArgs([Arg.ref(zone), Arg.sooid(c.profile())]), playParams(c, p), buildArgs([Arg.collection(tracks.map((t) => buildArgs([Arg.ref(t)])))])]);
+}
+export const playTracksSignature = [{ type: 'Zone', name: 'zone' }, { type: 'Sooid', name: 'profileid' }, { type: 'PlayParameters', name: 'parameters' },
+  { type: 'IEnumerable<TrackBase>', name: 'tracks' }, { type: 'ResultCallback<PlayFeedback>', name: 'cb_result' }];
+function playTrackList(c: C, zone: bigint, tracks: bigint[], p: number) {
+  return c.call('Transport', 'PlayTracks', playTracksSignature, playTracksArgs(c, zone, tracks, p), c.serviceOid('Transport'));
+}
+
 /** After "now": does it sound? Roon says ok once the queue stands; whether the stream comes shows a moment later (a
  *  Qobuz track that gives no data; a device waking from standby takes a few seconds). Look every second, up to 12 s. */
 export async function started(zoneName: string, p: number): Promise<{ started?: boolean; state?: string }> {
@@ -69,33 +79,17 @@ export async function play(key: string, zoneName: string, how: How, shuffle: boo
   return { ok: true, ...r, ...(await started(r.zone, p)) };
 }
 
-/** A list of tracks, in order: each one with PlayTrack — "now" = the first now and the rest at the end of the queue;
- *  "queue" = all at the end; "next" = in reverse as next, so the first of the list also plays first. */
+/** A list of tracks, in order, in one call. One track at a time took about 1.2 s each: over two minutes for a hundred. */
 export async function playTracks(keys: string[], zoneName: string, how: How) {
   const p = PRIORITY[how];
   const r = await withCore(async (c) => {
     const z = findZone(c, zoneName);
     const tracks = await findTracks(c, keys);
-    const order = p === 3 ? [...tracks].reverse() : tracks;
-    let done = 0;
-    for (let i = 0; i < order.length; i++) {
-      const res = await playTrack(c, z.oid, order[i].oid, p === 0 ? (i === 0 ? 0 : 4) : p);
-      if (!res.success) throw new RoonError(`Roon refused track ${i + 1} of ${order.length} (${res.status}); ${done} were queued`);
-      done += 1;
-      // "Now" empties the queue a moment AFTER it answers ok — what was queued right behind it was wiped (12 Oct: two
-      // tracks asked, one in the queue). So after the first: wait until Roon plays or loads it (at most 5 s).
-      if (p === 0 && i === 0 && order.length > 1) {
-        const first = String(field(order[0], 'Title') ?? '');
-        const end = Date.now() + 5000;
-        while (Date.now() < end) {
-          const off = officialZone(z.name);
-          if ((off?.state === 'playing' || off?.state === 'loading') && String(off.now_playing?.three_line?.line1 ?? off.now_playing?.one_line?.line1 ?? '').includes(first)) break;
-          await wait(150);
-        }
-        await wait(300);
-      }
-    }
-    log(`play_tracks (${how}): ${done} tracks on ${z.name}`);
+    const t0 = Date.now();
+    const res = tracks.length === 1 ? await playTrack(c, z.oid, tracks[0].oid, p) : await playTrackList(c, z.oid, tracks.map((t) => t.oid), p);
+    if (!res.success) throw new RoonError(`Roon refused the ${tracks.length} tracks (${res.status})`);
+    const done = tracks.length;
+    log(`play_tracks (${how}): ${done} tracks on ${z.name} in ${Date.now() - t0} ms`);
     // Read the queue back: are they all there?
     let queued: number | undefined;
     const q = obj(c, field(c.graph.getObject(z.oid), 'Queue'));
