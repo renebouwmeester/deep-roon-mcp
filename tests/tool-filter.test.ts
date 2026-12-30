@@ -404,3 +404,24 @@ test('an argument the tool does not have is refused by name, and nothing is run'
     }
   });
 });
+
+test('the fields older n8n versions send along pass, and the tool does not get them', async () => {
+  const server = buildServer(true, parseToolFilter(undefined, undefined), 'off');
+  const n8n = { sessionId: 's', action: 'sendMessage', chatInput: 'hi', toolCallId: 'call_1' };
+  const tools = (server as unknown as { _registeredTools: Record<string, { inputSchema?: { safeParse(v: unknown): { success: boolean; data?: object; error?: unknown } } }> })._registeredTools;
+  const parse = (name: string, args: object) => tools[name].inputSchema!.safeParse(args);
+
+  const plain = parse('roon_playlist', { key: 'aa' });
+  const withFields = parse('roon_playlist', { ...n8n, key: 'aa' });
+  assert.equal(withFields.success, true, JSON.stringify(withFields.error));
+  assert.deepEqual(withFields.data, plain.data);
+
+  // Next to them, an unknown argument is still refused, and only that one is named.
+  const mixed = parse('roon_playlist', { ...n8n, key: 'aa', offset: 100 });
+  assert.equal(mixed.success, false);
+  assert.match(JSON.stringify(mixed.error), /no argument \\+"offset\\+"; it has: key, limit/);
+
+  // `action` is roon_control's own argument: there it is checked like any other.
+  assert.equal(parse('roon_control', { zone: 'x', action: 'pause' }).success, true);
+  assert.equal(parse('roon_control', { zone: 'x', action: 'sendMessage' }).success, false);
+});

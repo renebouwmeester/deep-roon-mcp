@@ -27,14 +27,25 @@ export function registerAllTools(server: McpServer, internal: boolean, opts?: Se
   if (internal) registerLibraryTools(server, opts?.playlistEdit);
 }
 
+/** Fields that n8n before January 2026 sends along with a call from its chat: it passed on the whole incoming item. They
+ *  pass, and a tool never sees them. */
+const CLIENT_FIELDS = new Set(['sessionId', 'action', 'chatInput', 'toolCallId']);
+
 /** An argument a tool doesn't have is an error. Zod drops it without a word otherwise, and the caller takes the answer for
  *  what it asked: a script paging roon_playlist with an `offset` got the first page again and again. A tool without any
  *  arguments stays lenient: some clients send a dummy one there. */
 function strictArguments(cfg: { inputSchema?: z.ZodRawShape }) {
   const names = Object.keys(cfg.inputSchema ?? {});
   if (!names.length) return cfg;
-  const error = (issue: { code?: string; keys?: unknown }) => (issue.code === 'unrecognized_keys' ? `no argument ${(issue.keys as string[]).map((k) => `"${k}"`).join(', ')}; it has: ${names.join(', ')}` : undefined);
-  return { ...cfg, inputSchema: z.strictObject(cfg.inputSchema!, { error }) };
+  const unknown = (args: object) => Object.keys(args).filter((k) => !names.includes(k) && !CLIENT_FIELDS.has(k));
+  const inputSchema = z.looseObject(cfg.inputSchema!)
+    .refine((args) => !unknown(args).length, {
+      error: (issue) => `no argument ${unknown(issue.input as object).map((k) => `"${k}"`).join(', ')}; it has: ${names.join(', ')}`,
+      when: () => true, // also when a required one is missing: it may just be misspelt
+    })
+    .overwrite((args) => Object.fromEntries(Object.entries(args).filter(([k]) => names.includes(k))) as typeof args)
+    .meta({ additionalProperties: false });
+  return { ...cfg, inputSchema };
 }
 
 /** The server with its tools, as the switches say. */
