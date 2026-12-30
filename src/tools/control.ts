@@ -103,10 +103,11 @@ export function registerControlTools(server: McpServer, internal = true): void {
 
   reg('roon_queue_clear', {
     title: 'Clear the queue',
-    description: 'Clear the queue of a Roon zone. By default the track that plays keeps playing and everything after it is removed; `everything: true` also removes the playing track (the zone falls silent). Only on an explicit request.',
-    inputSchema: { zone, everything: z.boolean().optional() },
+    description: 'Clear the queue of a Roon zone. By default the track that plays keeps playing and everything after it is removed; `everything: true` also removes the playing track (the zone falls silent); `played: true` removes only what already played and leaves the playing track and what comes next (a long past makes reading the queue slow). Only on an explicit request.',
+    inputSchema: { zone, everything: z.boolean().optional(), played: z.boolean().optional(),
+      keep: z.number().int().min(0).optional().describe('With `played`: how many of the last played tracks stay, to go back to (default 0).') },
     annotations: REMOVES,
-  }, ({ zone: zn, everything }) => run(() => ctl.queueClear(zn, everything === true)));
+  }, ({ zone: zn, everything, played, keep }) => run(() => ctl.queueClear(zn, everything === true, played === true, keep ?? 0)));
 
   reg('roon_transfer', {
     title: 'Transfer zone',

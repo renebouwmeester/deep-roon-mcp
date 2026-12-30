@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ObjectGraph } from '../src/intern/proto/objects';
 import { BinaryWriter } from '../src/intern/proto/writer';
 import { field } from '../src/roon/graph';
+import { queueClear, toClear } from '../src/roon/control';
 
 // A zone whose Roon Radio is turned off: the Core's next push leaves AutoSwim out. The merged `fields` keep the old true;
 // `last` (what zones.ts reads the settings from) does not.
@@ -35,4 +36,15 @@ test('an output push without IsStandby means it is awake, though the merged fiel
   g.ingest(frame(5, push().flexInt(0)));                                                       // woken: IsStandby left out
   assert.equal(field(e, 'IsStandby'), true, 'the merged fields keep the old value (the bug)');
   assert.equal(field(e.last ?? e, 'IsStandby'), undefined, 'the last push does not');
+});
+
+test('clear takes what comes after the playing track', () => assert.deepEqual(toClear(['a', 'b', 'c', 'd'], 1, false), ['c', 'd']));
+test('clear played takes only what is before the playing track', () => assert.deepEqual(toClear(['a', 'b', 'c', 'd'], 2, true), ['a', 'b']));
+test('clear played with nothing played takes nothing', () => assert.deepEqual(toClear(['a', 'b'], 0, true), []));
+test('clear played can keep the last ones', () => {
+  assert.deepEqual(toClear(['a', 'b', 'c', 'd', 'e'], 3, true, 2), ['a']);
+  assert.deepEqual(toClear(['a', 'b', 'c'], 2, true, 5), [], 'fewer played than to keep');
+});
+test('everything and played together are refused before Roon is asked', async () => {
+  await assert.rejects(queueClear('Zone', true, true), /not both/);
 });

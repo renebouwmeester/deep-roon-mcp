@@ -269,8 +269,12 @@ export async function queue(zoneName: string, limit: number) {
     return { zone: z.name, left: Math.max(0, refs.length - at), rows: view.map((oid, i) => ({ n: i + 1, now: i === 0 || undefined, item: String(oid), ...queueRow(c, oid) })) };
   });
 }
-/** Clears what comes after the playing track (Queue::RemoveItems); `everything` clears the whole queue (RemoveAll). */
-export async function queueClear(zoneName: string, everything: boolean) {
+/** Which items a clear takes: what comes after the playing track, or (`played`) only what is before it, less the last `keep`. Never the playing one. */
+export const toClear = <T>(refs: T[], at: number, played: boolean, keep = 0): T[] => (played ? refs.slice(0, Math.max(0, at - keep)) : refs.slice(at + 1));
+/** Clears what comes after the playing track (Queue::RemoveItems); `everything` clears the whole queue (RemoveAll); `played`
+ *  only what already played: Roon keeps that in the queue (7,908 of 7,999 items seen) and sends all of it with every first read. */
+export async function queueClear(zoneName: string, everything: boolean, played = false, keep = 0) {
+  if (everything && played) throw new RoonError('Choose everything or played, not both', 'invalid');
   return withCore(async (c) => {
     const { z, q } = queueOf(c, zoneName);
     if (everything) {
@@ -279,7 +283,7 @@ export async function queueClear(zoneName: string, everything: boolean) {
     }
     const refs = await queueItems(c, q);
     const at = Math.max(0, field(c.graph.getObject(q.oid), 'CurrentItemIndex') ?? 0);
-    const after = refs.slice(at + 1);
+    const after = toClear(refs, at, played, keep);
     if (after.length) c.remoting.callMethodNoReply(q.oid, 'Sooloos.Broker.Api.Queue::RemoveItems(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TransportItem>)',
       buildArgs([Arg.collection(after.map((oid) => buildArgs([Arg.ref(oid)])))]));
     return { ok: true, zone: z.name, removed: after.length };
