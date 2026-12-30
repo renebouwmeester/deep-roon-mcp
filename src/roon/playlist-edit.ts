@@ -7,7 +7,7 @@ import { formatMethodSignature } from '../intern/catalog/signature';
 import { withCore, RoonError } from '../core/session';
 import { C, Any, field, obj, sourceOf, wait } from './graph';
 import { playlistKey } from './tidal';
-import { findTracks } from './library';
+import { findTracks, requirePlayable } from './library';
 import { allPlaylists } from './more';
 import { readOnlyMode } from '../core/readonly';
 
@@ -212,7 +212,7 @@ export async function writeOn(c: C, s: Snapshot, p: Plan, edit: Edit): Promise<n
 }
 export const playlistEdit = (edit: Edit) => {
   enabled();
-  return withCore(c => executeEdit({ read: () => snapshotOn(c, edit.key), validateTracks: keys => findTracks(c, keys),
+  return withCore(c => executeEdit({ read: () => snapshotOn(c, edit.key), validateTracks: async keys => requirePlayable(c, await findTracks(c, keys), keys),
     write: (s, p, e) => writeOn(c, s, p, e), pause: () => wait(150),
     nameTaken: async (name, key) => allPlaylists(c).list.some(p => playlistKey(p).toLowerCase() !== key.toLowerCase()
       && String(field(p, 'Name') ?? '').trim().toLowerCase() === name.trim().toLowerCase()) }, edit));
