@@ -6,7 +6,7 @@ import { BinaryReader } from '../intern/proto/reader';
 import { BinaryWriter } from '../intern/proto/writer';
 import { formatMethodSignature } from '../intern/catalog/signature';
 import { withCore, findTarget, RoonError } from '../core/session';
-import { officialZone } from '../core/official';
+import { officialReady, officialZone } from '../core/official';
 import { log } from '../core/log';
 import { Any, C, clean, duration, field, imageKey, items, obj, short, wait, trackArtist } from './graph';
 import { findAlbum, findTracks } from './library';
@@ -79,23 +79,32 @@ export async function play(key: string, zoneName: string, how: How, shuffle: boo
   return { ok: true, ...r, ...(await started(r.zone, p)) };
 }
 
+/** The number of tracks in the queue once it shows what was just sent: exactly `want` of them (it replaced what was there),
+ *  or another number than `before` (it was added). After `ms` whatever it says then. */
+export async function counted(left: () => number | undefined, before: number | undefined, want: number | undefined, ms: number): Promise<number | undefined> {
+  const end = Date.now() + ms;
+  let n = left();
+  while (Date.now() < end && (want !== undefined ? n !== want : n === before)) { await wait(25); n = left(); }
+  return n;
+}
+
 /** A list of tracks, in order, in one call. One track at a time took about 1.2 s each: over two minutes for a hundred. */
 export async function playTracks(keys: string[], zoneName: string, how: How) {
   const p = PRIORITY[how];
   const r = await withCore(async (c) => {
     const z = findZone(c, zoneName);
     const tracks = await findTracks(c, keys);
+    await officialReady(1000).catch(() => {});   // its zones come a moment after the pairing
+    const left = () => officialZone(z.name)?.queue_items_remaining, before = left();
     const t0 = Date.now();
     const res = tracks.length === 1 ? await playTrack(c, z.oid, tracks[0].oid, p) : await playTrackList(c, z.oid, tracks.map((t) => t.oid), p);
     if (!res.success) throw new RoonError(`Roon refused the ${tracks.length} tracks (${res.status})`);
     const done = tracks.length;
     log(`play_tracks (${how}): ${done} tracks on ${z.name} in ${Date.now() - t0} ms`);
-    // Read the queue back: are they all there?
-    let queued: number | undefined;
-    const q = obj(c, field(c.graph.getObject(z.oid), 'Queue'));
-    if (q) { await wait(600); const rr = await c.call('Queue', 'GetItems', [{ type: 'ResultCallback<IList<TransportItem>>', name: 'cb_result' }], Buffer.alloc(0), q.oid).catch(() => null);
-      if (rr?.success && rr.payload.length > 1) { const br = new BinaryReader(Uint8Array.from(rr.payload)); br.integer(); const total = br.flexInt();
-        const at = Math.max(0, field(c.graph.getObject(q.oid), 'CurrentItemIndex') ?? 0); queued = Math.max(0, total - at); } }
+    // Are they all there? The extension API keeps count. Queue::GetItems here brought in every item of the queue with its
+    // album and credits, also what has played: on a new connection seconds for a long queue, only to count them.
+    // (Not the queue's own TrackCountRemaining: with a long queue it counted what had played too, 919 for 897.)
+    const queued = await counted(left, before, p === 0 ? done : undefined, p === 0 ? 1500 : 600);
     return { zone: z.name, how, count: done, titles: tracks.map((t) => field(t, 'Title')), in_queue: queued,
              note: p === 0 && queued !== undefined && queued < done ? `Roon has ${queued} of the ${done} in the queue` : undefined };
   });
