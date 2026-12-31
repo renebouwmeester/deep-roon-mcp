@@ -61,9 +61,10 @@ export class RemotingClient {
   private pending = new Map<number, Pending>();
   /** More patience for the library's heavy questions (issue #4, 21 Nov 2026): on a library of 322,000 tracks a search took
    *  9 s, and right after a Core update — while Roon rebuilds its index — more than the 15 s every other call gets. A
-   *  dead connection is still noticed in 15 s on everything else. */
+   *  dead connection is still noticed in 15 s on everything else. The queue is one too: Roon keeps what has played in it,
+   *  and the first read on a connection brings all of that (8,000 items: 9 to over 15 s). */
   private slowTimeoutMs = 30000
-  private static slow = /UnifiedSearch|Virtual\w*Query|RetainPage|AlbumQueryInfo|Histogram/
+  private static slow = /UnifiedSearch|Virtual\w*Query|RetainPage|AlbumQueryInfo|Histogram|Queue::GetItems/
 
   /** Called with every inbound request frame (server push). */
   onPush: (frame: Frame) => void = () => {};

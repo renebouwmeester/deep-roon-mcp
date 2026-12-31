@@ -377,3 +377,51 @@ test('MCP tools/call rejects tools filtered out by DEEP_ROON_TOOLS', async () =>
     }
   });
 });
+
+test('an argument the tool does not have is refused by name, and nothing is run', async () => {
+  await withEnvAsync({ DEEP_ROON_PLAYLIST_EDIT: '1', DEEP_ROON_DEBUG: '1' }, async () => {
+    const server = buildServer(true, parseToolFilter(undefined, undefined), 'off');
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'arguments-test', version: '0.0.0' });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const { tools } = await client.listTools();
+      assert.equal(tools.length, ALL_KNOWN_TOOLS.size);
+      for (const t of tools) {
+        // The schema says so too, except for the tools without arguments: they ignore one.
+        const names = Object.keys(t.inputSchema.properties ?? {});
+        if (!names.length) { assert.notEqual(t.inputSchema.additionalProperties, false, t.name); continue; }
+        assert.equal(t.inputSchema.additionalProperties, false, t.name);
+        const res = await client.callTool({ name: t.name, arguments: { no_such: 1 } });
+        assert.equal(res.isError, true, t.name);
+        assert.ok(JSON.stringify(res.content).includes(`no argument \\"no_such\\"; it has: ${names.join(', ')}`), `${t.name}: ${JSON.stringify(res.content)}`);
+      }
+      const paging = await client.callTool({ name: 'roon_playlist', arguments: { key: 'aa', offset: 100 } });
+      assert.match(JSON.stringify(paging.content), /no argument \\"offset\\"; it has: key, limit/);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test('the fields older n8n versions send along pass, and the tool does not get them', async () => {
+  const server = buildServer(true, parseToolFilter(undefined, undefined), 'off');
+  const n8n = { sessionId: 's', action: 'sendMessage', chatInput: 'hi', toolCallId: 'call_1' };
+  const tools = (server as unknown as { _registeredTools: Record<string, { inputSchema?: { safeParse(v: unknown): { success: boolean; data?: object; error?: unknown } } }> })._registeredTools;
+  const parse = (name: string, args: object) => tools[name].inputSchema!.safeParse(args);
+
+  const plain = parse('roon_playlist', { key: 'aa' });
+  const withFields = parse('roon_playlist', { ...n8n, key: 'aa' });
+  assert.equal(withFields.success, true, JSON.stringify(withFields.error));
+  assert.deepEqual(withFields.data, plain.data);
+
+  // Next to them, an unknown argument is still refused, and only that one is named.
+  const mixed = parse('roon_playlist', { ...n8n, key: 'aa', offset: 100 });
+  assert.equal(mixed.success, false);
+  assert.match(JSON.stringify(mixed.error), /no argument \\+"offset\\+"; it has: key, limit/);
+
+  // `action` is roon_control's own argument: there it is checked like any other.
+  assert.equal(parse('roon_control', { zone: 'x', action: 'pause' }).success, true);
+  assert.equal(parse('roon_control', { zone: 'x', action: 'sendMessage' }).success, false);
+});

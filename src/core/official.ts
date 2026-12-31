@@ -40,7 +40,7 @@ const writeState = (s: unknown) => {
 };
 
 export interface OfficialZone {
-  zone_id: string; display_name: string; state: string;
+  zone_id: string; display_name: string; state: string; queue_items_remaining?: number;
   outputs: { output_id: string; display_name: string; volume?: { type: string; min: number; max: number; value: number; step: number; is_muted: boolean } }[];
   now_playing?: { image_key?: string; seek_position?: number; one_line?: { line1: string }; three_line?: { line1: string; line2?: string; line3?: string } };
 }
