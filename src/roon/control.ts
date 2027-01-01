@@ -8,7 +8,7 @@ import { formatMethodSignature } from '../intern/catalog/signature';
 import { withCore, findTarget, RoonError } from '../core/session';
 import { officialReady, officialZone } from '../core/official';
 import { log } from '../core/log';
-import { Any, C, clean, duration, field, imageKey, items, obj, short, wait, trackArtist } from './graph';
+import { Any, C, clean, duration, field, imageKey, items, latest, obj, short, wait, trackArtist } from './graph';
 import { findAlbum, findTracks } from './library';
 import { findZone, zoneNames } from './zones';
 import { pickByName } from '../core/namematch';
@@ -174,6 +174,14 @@ function queueOf(c: C, zoneName: string) {
   if (!q) throw new RoonError(`${z.name} has no queue`, 'invalid');
   return { z, q };
 }
+/** The index of the item that is current, from the Core's last push: the merged fields would keep an old one. Undefined when
+ *  the Core names none. Seen on 2.76 (build 1736): it sends 0 for the first item, and leaves the index out when the queue is
+ *  empty or has run out. No index means nothing is current: no guess from TrackCountRemaining, which can count what has
+ *  played too (919 for 897 on a long queue). */
+export const queueAt = (q: Any): number | undefined => {
+  const at = latest(q, 'CurrentItemIndex');
+  return typeof at === 'number' ? Math.max(0, at) : undefined;
+};
 /** Queue::GetItems gives the whole queue (also what has played) as references; the needle is CurrentItemIndex. */
 async function queueItems(c: C, q: Any): Promise<bigint[]> {
   const res = await c.call('Queue', 'GetItems', [{ type: 'ResultCallback<IList<TransportItem>>', name: 'cb_result' }], Buffer.alloc(0), q.oid);
@@ -212,7 +220,7 @@ function pick(refs: bigint[], at: number, n: number, item: string | undefined, z
 async function queueItemAt(c: C, zoneName: string, n: number, item?: string) {
   const { z, q } = queueOf(c, zoneName);
   const refs = await queueItems(c, q);
-  const at = Math.max(0, field(c.graph.getObject(q.oid), 'CurrentItemIndex') ?? 0);
+  const at = queueAt(c.graph.getObject(q.oid)) ?? refs.length;
   const oid = pick(refs, at, n, item, z.name);
   return { z, q, oid, refs, at };
 }
@@ -231,7 +239,7 @@ export async function queueRemove(zoneName: string, ns: number[], items?: string
   return withCore(async (c) => {
     const { z, q } = queueOf(c, zoneName);
     const refs = await queueItems(c, q);
-    const at = Math.max(0, field(c.graph.getObject(q.oid), 'CurrentItemIndex') ?? 0);
+    const at = queueAt(c.graph.getObject(q.oid)) ?? refs.length;
     // With item ids (from roon_queue): exactly those items, and none at all if one is gone — not a neighbour by position.
     const oids = items?.length
       ? [...new Set(items.map((it) => pick(refs, at, 0, it, z.name)))].filter((o) => o !== refs[at])
@@ -270,7 +278,7 @@ export async function queue(zoneName: string, limit: number) {
   return withCore(async (c) => {
     const { z, q } = queueOf(c, zoneName);
     const refs = await queueItems(c, q);
-    const at = Math.max(0, field(c.graph.getObject(q.oid), 'CurrentItemIndex') ?? 0);
+    const at = queueAt(c.graph.getObject(q.oid)) ?? refs.length;
     const view = refs.slice(at, at + Math.min(Math.max(1, limit), 200));
     const end = Date.now() + 2500;   // the items arrive after the answer
     while (Date.now() < end && view.some((oid) => queueRow(c, oid).title === null)) await wait(50);
@@ -278,8 +286,14 @@ export async function queue(zoneName: string, limit: number) {
     return { zone: z.name, left: Math.max(0, refs.length - at), rows: view.map((oid, i) => ({ n: i + 1, now: i === 0 || undefined, item: String(oid), ...queueRow(c, oid) })) };
   });
 }
-/** Clears what comes after the playing track (Queue::RemoveItems); `everything` clears the whole queue (RemoveAll). */
-export async function queueClear(zoneName: string, everything: boolean) {
+/** Which items a clear takes: what comes after the playing track, or (`played`) only what is before it, less the last `keep`.
+ *  Never the playing one, and nothing at all when the Core doesn't say where the queue stands. */
+export const toClear = <T>(refs: T[], at: number | undefined, played: boolean, keep = 0): T[] =>
+  at === undefined ? [] : played ? refs.slice(0, Math.max(0, at - keep)) : refs.slice(at + 1);
+/** Clears what comes after the playing track (Queue::RemoveItems); `everything` clears the whole queue (RemoveAll); `played`
+ *  only what already played: Roon keeps that in the queue (7,908 of 7,999 items seen) and sends all of it with every first read. */
+export async function queueClear(zoneName: string, everything: boolean, played = false, keep = 0) {
+  if (everything && played) throw new RoonError('Choose everything or played, not both', 'invalid');
   return withCore(async (c) => {
     const { z, q } = queueOf(c, zoneName);
     if (everything) {
@@ -287,8 +301,8 @@ export async function queueClear(zoneName: string, everything: boolean) {
       return { ok: true, zone: z.name, removed: 'everything' };
     }
     const refs = await queueItems(c, q);
-    const at = Math.max(0, field(c.graph.getObject(q.oid), 'CurrentItemIndex') ?? 0);
-    const after = refs.slice(at + 1);
+    const at = queueAt(c.graph.getObject(q.oid));
+    const after = toClear(refs, at, played, keep);
     if (after.length) c.remoting.callMethodNoReply(q.oid, 'Sooloos.Broker.Api.Queue::RemoveItems(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TransportItem>)',
       buildArgs([Arg.collection(after.map((oid) => buildArgs([Arg.ref(oid)])))]));
     return { ok: true, zone: z.name, removed: after.length };

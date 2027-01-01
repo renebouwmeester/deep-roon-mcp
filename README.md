@@ -79,7 +79,7 @@ Version 0.5: seventy-two tools (sixty-two with a read-only library; seventy-six 
 | `roon_volume` | A zone's volume, mute |
 | `roon_settings` | Shuffle, repeat, Roon Radio |
 | `roon_queue_jump`, `roon_queue_remove`, `roon_queue_move` | Jump to an item of the queue, take items out, move one before or after another — by the `item` from `roon_queue`, so a track that ended in between doesn't shift the target |
-| `roon_queue_clear` | Clear what comes after the playing track (or everything) |
+| `roon_queue_clear` | Clear what comes after the playing track (or everything, or only what already played) |
 | `roon_transfer` | Move what plays, with its queue, to another zone |
 | `roon_group`, `roon_ungroup` | Group zones, and undo it |
 | `roon_sleep` | A sleep timer |
