@@ -197,7 +197,7 @@ The same settings as environment variables: `ROON_HOST` (the Core's address, emp
 by name, empty = the first; see below), `DEEP_ROON_TOOLS` (see below; `essentials` for the seventeen essential tools),
 `DEEP_ROON_INTERNAL=off`, `DEEP_ROON_READ_ONLY=library` (nothing changes the library; playing works) or `DEEP_ROON_READ_ONLY=all`
 (Deep Roon only looks: no playing, queueing or zone changes either; any other value except `off` means `library`), `DEEP_ROON_PLAYLIST_EDIT=1` (the playlist edits),
-`DEEP_ROON_NAME` (the name Roon lists under Settings › Extensions, to tell two copies apart, for example `Deep Roon MCP (server)`; empty = `Deep Roon MCP`). Leave out what you don't need. VS Code calls the block `"servers"` instead of `"mcpServers"`.
+`DEEP_ROON_NAME` (the name Roon lists under Settings › Extensions, to tell two copies apart, for example `Deep Roon MCP (server)`; empty = `Deep Roon MCP`), `DEEP_ROON_HTTP` and `DEEP_ROON_KEY` (see [Over HTTP](#over-http)). Leave out what you don't need. VS Code calls the block `"servers"` instead of `"mcpServers"`.
 
 **Filtering tools with `DEEP_ROON_TOOLS`.** Leave it unset (or `all`, `off`, `false`, `0`, `no`) for all tools, or give a
 comma-separated list of built-in groups and/or individual tools:
@@ -228,10 +228,27 @@ HTTP, stateless, `POST /mcp`):
 DEEP_ROON_HTTP=127.0.0.1:9301 npx -y deep-roon-mcp
 ```
 
-`DEEP_ROON_HTTP` is `[host:]port`; the host defaults to `127.0.0.1`. There is **no authentication**: keep it on your own
-computer, or put it behind something that has one (a reverse proxy with a key, a private tunnel). Never expose it to
-the internet as it is. Browsers can't use it: a request that carries an `Origin` header is refused, and on a loopback
+`DEEP_ROON_HTTP` is `[host:]port`; the host defaults to `127.0.0.1`: only your own computer. Never expose it to the
+internet, with or without a key. Browsers can't use it: a request that carries an `Origin` header is refused, and on a loopback
 address only a loopback `Host` is accepted (so a web page can't reach it through DNS rebinding). Bodies over 4 MB are refused.
+
+**A key.** Set `DEEP_ROON_KEY` and every request needs the header `Authorization: Bearer <your key>`; without it the answer is
+401. Leave it out and there is **no authentication**. Make one up of 16 characters or more, or let your computer do it:
+`openssl rand -hex 24`. The key keeps other people and devices on your network out. It travels unencrypted, so it doesn't make
+Deep Roon safe for the internet: for that, use a private VPN such as Tailscale.
+
+**On a computer that is always on**, for an app on another device in your home:
+
+```sh
+DEEP_ROON_HTTP=0.0.0.0:9301 DEEP_ROON_KEY=your-key DEEP_ROON_READ_ONLY=library npx -y deep-roon-mcp
+```
+
+`0.0.0.0` opens it to your network. With `DEEP_ROON_READ_ONLY=library` an app can read everything and play music, but not
+change your library. Then give the app `http://<that computer's address>:9301/mcp` and the key. In Claude Code:
+
+```sh
+claude mcp add --transport http deep-roon http://192.168.1.20:9301/mcp --header "Authorization: Bearer your-key"
+```
 
 ### From source
 
