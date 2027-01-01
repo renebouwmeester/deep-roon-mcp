@@ -26,6 +26,7 @@ import { log } from './log';
 import { RoonError, Target } from './errors';
 import { extensionName } from './extension-name';
 import { pickByName } from './namematch';
+import { fillIn, takeChange } from './zone-list';
 
 function configDir(): string {
   if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', 'deep-roon-mcp');
@@ -91,10 +92,11 @@ export function startOfficial(target: Target): void {
           zonesIn = true; const w = zoneWaiting; zoneWaiting = []; for (const f of w) f();
         }
         else if (cmd === 'Changed') {
-          for (const z of data.zones_added ?? []) zones.set(z.zone_id, z);
-          for (const z of data.zones_changed ?? []) zones.set(z.zone_id, z);
-          for (const id of data.zones_removed ?? []) zones.delete(id);
-          for (const s of data.zones_seek_changed ?? []) { const z = zones.get(s.zone_id); if (z?.now_playing) z.now_playing.seek_position = s.seek_position; }
+          const bare = takeChange(zones, data), t = transport;
+          // Measured on 2.76: 0.25 s after the announcement get_zones knows what the zone plays; a second is on the safe side.
+          if (bare.length) setTimeout(() => {
+            if (transport === t) t.get_zones((err: unknown, body: any) => { if (!err && transport === t) fillIn(zones, bare, body?.zones); }); // eslint-disable-line @typescript-eslint/no-explicit-any
+          }, 1000).unref();
         }
       });
       const w = waiting; waiting = []; for (const f of w) f();
