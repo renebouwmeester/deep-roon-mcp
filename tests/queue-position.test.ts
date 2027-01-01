@@ -25,7 +25,7 @@ function queueAfter(...pushes: Push[]) {
 
 // name, the pushes, the queue as it is now; what "clear played" and "clear what comes" take, what is shown as current and to come
 const cases: [string, Push[], string, string, string, string][] = [
-  ['index left out on the first track: nothing has played', [{ at: 2, count: 5, left: 3 }, { count: 3, left: 3 }], 'CDE', '', 'DE', 'CDE'],
+  ['index left out while tracks are to come: nothing is current, nothing is removed', [{ at: 2, count: 5, left: 3 }, { count: 3, left: 3 }], 'CDE', '', '', ''],
   ['index 0 is sent on the first track', [{ at: 2, count: 5, left: 3 }, { at: 0, count: 3, left: 3 }], 'CDE', '', 'DE', 'CDE'],
   ['in the middle', [{ at: 0, count: 4, left: 4 }, { at: 2, count: 4, left: 2 }], 'ABCD', 'AB', 'D', 'CD'],
   ['the queue has run out: nothing is current, nothing is removed', [{ at: 3, count: 4, left: 1 }, { count: 4 }], 'ABCD', '', '', ''],

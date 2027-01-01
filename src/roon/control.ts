@@ -176,10 +176,11 @@ function queueOf(c: C, zoneName: string) {
 }
 /** The index of the item that is current, from the Core's last push: the merged fields would keep an old one. Undefined when
  *  the Core names none. Seen on 2.76 (build 1736): it sends 0 for the first item, and leaves the index out when the queue is
- *  empty or has run out. A push without the index that still counts tracks to come is read as the first item. */
+ *  empty or has run out. No index means nothing is current: no guess from TrackCountRemaining, which can count what has
+ *  played too (919 for 897 on a long queue). */
 export const queueAt = (q: Any): number | undefined => {
   const at = latest(q, 'CurrentItemIndex');
-  return typeof at === 'number' ? Math.max(0, at) : (latest(q, 'TrackCountRemaining') ?? 0) > 0 ? 0 : undefined;
+  return typeof at === 'number' ? Math.max(0, at) : undefined;
 };
 /** Queue::GetItems gives the whole queue (also what has played) as references; the needle is CurrentItemIndex. */
 async function queueItems(c: C, q: Any): Promise<bigint[]> {
