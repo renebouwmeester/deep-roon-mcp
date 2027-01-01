@@ -5,14 +5,17 @@
 //   ROON_HOST=<address>[:port]   the Core, when it can't be found on the network (another subnet, a VPN)
 //   ROON_PROFILE=<name>          the Roon profile to use (history, Home, favourites, Listen Later); empty = the first
 //   DEEP_ROON_HTTP=[host:]port   serve MCP over HTTP (Streamable HTTP, stateless, POST /mcp) instead of stdio — for a
-//                                client that can't start a local process. No authentication: keep it on 127.0.0.1 (the
-//                                default host) or behind something that has it. A browser can't reach it either: a request
+//                                client that can't start a local process. Without DEEP_ROON_KEY there is no
+//                                authentication: keep it on 127.0.0.1 (the default host) or behind something that has
+//                                it. A browser can't reach it either: a request
 //                                with an Origin header is refused, and on a loopback host only a loopback Host header is
 //                                accepted (against DNS rebinding); bodies over 4 MB are refused.
+//   DEEP_ROON_KEY=<key>          over HTTP: only requests with `Authorization: Bearer <key>` (core/http-key.ts)
 import http from 'http';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { buildServer, type ServerOptions } from './server';
+import { httpKey, keyFits, keyWarning } from './core/http-key';
 import { readOnlyMode, type ReadOnly } from './core/readonly';
 import { filterWarnings, parseToolFilter, type ToolFilter } from './core/tool-filter';
 import { playlistEditOn } from './roon/playlist-edit';
@@ -30,6 +33,7 @@ function serveHttp(spec: string, internal: boolean, toolFilter: ToolFilter, read
   if (!m) { log(`DEEP_ROON_HTTP should be [host:]port, not "${spec}"`); process.exit(1); }
   const host = m[1] || '127.0.0.1', port = Number(m[2]);
   const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host);
+  const key = httpKey();
   const okHost = (h: string | undefined) => !loopback || /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(h ?? '');
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse) => {
     if (req.url?.split('?')[0] !== '/mcp') { res.writeHead(404).end(); return; }
@@ -37,6 +41,7 @@ function serveHttp(spec: string, internal: boolean, toolFilter: ToolFilter, read
     // Not from a browser (15 Nov 2026): a web page could POST here (a CORS-simple text/plain body) or rebind a name to
     // 127.0.0.1 and read the answers. MCP clients don't send Origin; browsers always do on a cross-site POST.
     if (req.headers.origin || !okHost(req.headers.host)) { res.writeHead(403).end('Forbidden'); req.resume(); return; }
+    if (key && !keyFits(req.headers.authorization, key)) { res.writeHead(401, { 'www-authenticate': 'Bearer' }).end('Unauthorized'); req.resume(); return; }
     const chunks: Buffer[] = []; let size = 0;
     for await (const c of req) { size += (c as Buffer).length; if (size > 4 * 1024 * 1024) { res.writeHead(413).end('Too large'); req.destroy(); return; } chunks.push(c as Buffer); }
     let body: unknown;
@@ -51,7 +56,9 @@ function serveHttp(spec: string, internal: boolean, toolFilter: ToolFilter, read
   const web = http.createServer((req, res) => {
     handle(req, res).catch((e) => { log(`http: ${(e as Error).message}`); if (!res.headersSent) { try { res.writeHead(500).end(); } catch { /* gone */ } } });
   });
-  web.listen(port, host, () => log(`${version} ready (http://${host}:${port}/mcp)`));
+  const warning = keyWarning(key, loopback);
+  if (warning) log(`warning: ${warning}`);
+  web.listen(port, host, () => log(`${version} ready (http://${host}:${port}/mcp${key ? ', with a key' : ''})`));
 }
 
 async function main(): Promise<void> {
