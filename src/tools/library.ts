@@ -11,6 +11,7 @@ import * as rd from '../roon/radio';
 import * as tidal from '../roon/tidal';
 import * as tg from '../roon/tags';
 import * as fl from '../roon/flags';
+import { checkSource, PLAYLIST_MAX, playlistFromFilter } from '../roon/playlist-filter';
 import { libraryCheck } from '../roon/check';
 import { rescan } from '../roon/rescan';
 import { run } from './run';
@@ -47,6 +48,13 @@ const FOCUS = {
   identified: z.boolean().optional().describe('Roon\'s Identified filter: false = the albums Roon could not identify.'),
   tag: tagName, played_within_days: days, not_played_within_days: days, added_within_days: days,
 };
+/** roon_tracks' filters and sorting; a playlist from a filter takes the same. */
+const TRACKS = {
+  tag: tagName, text: z.string().optional(), title: z.string().optional(), genre: z.string().optional(), label: z.string().optional(), artist: z.string().optional(), composer: z.string().optional(),
+  favorites: z.boolean().optional(), live: z.boolean().optional(), year_from: z.number().int().optional(), year_to: z.number().int().optional(),
+  played_within_days: days, not_played_within_days: days, added_within_days: days,
+  sort: z.enum(['title', 'most_played', 'last_played', 'released', 'added', 'artist', 'album', 'length', 'popular', 'random']).optional(), ascending: z.boolean().optional(),
+};
 type FocusArgs = { [K in keyof typeof FOCUS]?: z.infer<(typeof FOCUS)[K]> };
 const filters = (a: FocusArgs): fc.Filters => ({ ...a });
 
@@ -77,11 +85,8 @@ export function registerLibraryTools(server: McpServer, playlistEdit?: boolean):
 
   server.registerTool('roon_tracks', {
     title: 'Tracks in the library',
-    description: 'The TRACKS in the user\'s Roon library, filtered and sorted (Focus on tracks) — each with a `key` for roon_play_tracks. Filters: `tag` (every track on the albums under that tag: "a playlist of everything tagged cherry red" is this, paged with `offset`, then roon_playlist_create), `text`, `title`, `genre`, `label`, `artist`, `composer`, `favorites`, `live`, `year_from` / `year_to`, `played_within_days` / `not_played_within_days` / `added_within_days`. `sort`: title (default), most_played, last_played, released, added, artist, album, length, popular, random; `ascending` flips it. For "my most played tracks", "twenty random jazz tracks from my library" (sort: random, then roon_play_tracks), "tracks I haven\'t heard in a year".',
-    inputSchema: { tag: tagName, text: z.string().optional(), title: z.string().optional(), genre: z.string().optional(), label: z.string().optional(), artist: z.string().optional(), composer: z.string().optional(),
-      favorites: z.boolean().optional(), live: z.boolean().optional(), year_from: z.number().int().optional(), year_to: z.number().int().optional(),
-      played_within_days: days, not_played_within_days: days, added_within_days: days,
-      sort: z.enum(['title', 'most_played', 'last_played', 'released', 'added', 'artist', 'album', 'length', 'popular', 'random']).optional(), ascending: z.boolean().optional(), limit: limit(100, 50), offset, profile },
+    description: 'The TRACKS in the user\'s Roon library, filtered and sorted (Focus on tracks) — each with a `key` for roon_play_tracks. Filters: `tag` (every track on the albums under that tag: for a playlist of them, give roon_playlist_create the same filter instead of reading the tracks here), `text`, `title`, `genre`, `label`, `artist`, `composer`, `favorites`, `live`, `year_from` / `year_to`, `played_within_days` / `not_played_within_days` / `added_within_days`. `sort`: title (default), most_played, last_played, released, added, artist, album, length, popular, random; `ascending` flips it. For "my most played tracks", "twenty random jazz tracks from my library" (sort: random, then roon_play_tracks), "tracks I haven\'t heard in a year".',
+    inputSchema: { ...TRACKS, limit: limit(100, 50), offset, profile },
     annotations: READ,
   }, ({ sort, ascending, limit: n, offset: o, profile: p, ...f }) => run(() => asProfile(p, () => fc.tracks(f, sort, ascending, n ?? 50, o ?? 0))));
 
@@ -180,10 +185,11 @@ export function registerLibraryTools(server: McpServer, playlistEdit?: boolean):
 
   server.registerTool('roon_playlist_create', {
     title: 'Create a playlist',
-    description: 'Create a new playlist in Roon from track `keys` (from roon_search with kind track, roon_album, roon_playlist or roon_tracks), in the order given. This saves something in the user\'s Roon library: only on an explicit request ("save this as a playlist called …").',
-    inputSchema: { name: z.string().min(1), keys: z.array(z.string()).min(1).max(200) },
+    description: 'Create a new playlist in Roon: from track `keys` (from roon_search with kind track, roon_album, roon_playlist or roon_tracks), in the order given, or from a `filter` on the library. With `filter` Deep Roon picks the tracks itself, in one call: "a playlist of everything tagged cherry red", "a hundred random jazz tracks from before 1970", "my fifty most played". Always use it when the tracks follow from filters: no need to read them or pass keys. It answers with the number of `tracks` in the playlist and of `tracks_matching`; to see first what a filter gives, roon_tracks with a small limit. This saves something in the user\'s Roon library: only on an explicit request ("save this as a playlist called …").',
+    inputSchema: { name: z.string().min(1), keys: z.array(z.string()).min(1).max(200).optional(),
+      filter: z.strictObject({ ...TRACKS, limit: z.number().int().min(1).max(PLAYLIST_MAX).optional().describe(`At most this many (default: all that match, up to ${PLAYLIST_MAX}).`) }).optional().describe('Instead of `keys`: the filters and sorting of roon_tracks.') },
     annotations: CHANGES,
-  }, ({ name, keys }) => run(() => more.playlistCreate(name, keys)));
+  }, ({ name, keys, filter }) => run(async () => { checkSource(keys, filter); return filter ? playlistFromFilter(name, filter) : more.playlistCreate(name, keys!); }));
 
   // ---- favourites, Listen Later, the library ----
   server.registerTool('roon_favorites', {

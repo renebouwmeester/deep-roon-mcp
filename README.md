@@ -107,7 +107,7 @@ Version 0.5: seventy-two tools (sixty-two with a read-only library; seventy-six 
 | `roon_tag_delete` | A tag away (its albums stay), with `confirm` |
 | `roon_album_flags` | Bootleg, live, compilation, explicit or hidden on a list of albums — on, off, or back to Roon's own metadata; you see the list first, then `confirm` |
 | `roon_rescan` | Has Roon rescan your own music folders (Settings › Storage › Force rescan), all of them or one, and says when it is done |
-| `roon_playlist_create` | A new playlist from tracks |
+| `roon_playlist_create` | A new playlist from tracks, or straight from filters on your library ("a hundred random jazz tracks from before 1970"), up to 1,000 tracks |
 | `roon_dsp_set` | MUSE on or off, one part on or off, or a preset |
 | `roon_radio_favorite` | A station into My Live Radio, or out of it |
 

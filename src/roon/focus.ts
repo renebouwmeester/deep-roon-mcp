@@ -279,12 +279,17 @@ export async function focus(f: Filters, more: string | undefined, search: string
 
 export interface TrackFilters { tag?: string; text?: string; title?: string; genre?: string; label?: string; artist?: string; composer?: string; favorites?: boolean; live?: boolean;
   year_from?: number; year_to?: number; played_within_days?: number; not_played_within_days?: number; added_within_days?: number }
+/** The query for a set of track filters: for roon_tracks, and for a playlist made from the same filters. */
+export async function trackQuery(c: C, f: TrackFilters, sort: string | undefined, ascending: boolean | undefined) {
+  const { members, matched } = await focusMembers(c, { tag: f.tag, genre: f.genre, label: f.label, artist: f.artist, composer: f.composer, favorites: f.favorites, live: f.live, year_from: f.year_from, year_to: f.year_to,
+    played_within_days: f.played_within_days, not_played_within_days: f.not_played_within_days, added_within_days: f.added_within_days, text: f.text }, ['artist', 'composer']);
+  if (f.title) members.push(text('TrackTitleTextFilter', f.title));
+  members.push(...ordering(c, 'Track', TRACK_ORDER, sort, ascending, ['released', 'most_played', 'last_played', 'added', 'popular']));
+  return { members, matched };
+}
 export async function tracks(f: TrackFilters, sort: string | undefined, ascending: boolean | undefined, limit: number, offset: number) {
   return withCore(async (c) => {
-    const { members, matched } = await focusMembers(c, { tag: f.tag, genre: f.genre, label: f.label, artist: f.artist, composer: f.composer, favorites: f.favorites, live: f.live, year_from: f.year_from, year_to: f.year_to,
-      played_within_days: f.played_within_days, not_played_within_days: f.not_played_within_days, added_within_days: f.added_within_days, text: f.text }, ['artist', 'composer']);
-    if (f.title) members.push(text('TrackTitleTextFilter', f.title));
-    members.push(...ordering(c, 'Track', TRACK_ORDER, sort, ascending, ['released', 'most_played', 'last_played', 'added', 'popular']));
+    const { members, matched } = await trackQuery(c, f, sort, ascending);
     const out = await virtualQuery(c, 'Track', members, limit, offset, (o) => resultRow(c, o));
     return { ...out, matched };
   });

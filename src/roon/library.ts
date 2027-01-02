@@ -177,6 +177,11 @@ export async function findTracks(c: C, keys: string[], lenient = false): Promise
  *  into a playlist without a word, as rows that cannot play. Roon leaves false out, so an absent flag counts as false only where
  *  the type declares it as a bool (as in writablePlaylist), and the last push counts, not the merged fields (#10). */
 export function requirePlayable(c: C, tracks: Any[], keys: string[]): void {
+  const bad = unplayable(c, tracks, keys);
+  if (bad.length) throw new RoonError(`Not available in Roon (withdrawn or region-locked at the streaming service, or the file is missing), so nothing was changed: ${bad.map(({ k, t }) => `${field(t, 'Title') ?? '?'} (${k})`).join(', ')}. Leave them out, or look for a playable version with roon_versions or roon_search.`, 'invalid');
+}
+/** The tracks among these that Roon shows greyed out, each once. */
+export function unplayable(c: C, tracks: Any[], keys: string[]): { k: string; t: Any }[] {
   // A track can be in the graph more than once, from different moments: the newest object speaks.
   const newest = new Map<string, Any>();
   for (const o of c.graph.objects.values()) if (/\.Track(Lite)?$/.test(o.typeName) && field(o, 'Title') !== undefined) newest.set(String(field(o, 'TrackId') ?? ''), o);
@@ -184,8 +189,7 @@ export function requirePlayable(c: C, tracks: Any[], keys: string[]): void {
     const v = latest(t, name);
     return v === false || (v === undefined && c.graph.types.get(t.typeId)?.members.some((m) => m.name.endsWith(`::${name}`) && m.propType === 2) === true);
   };
-  const bad = [...new Set(keys)].map((k) => ({ k, t: newest.get(k) ?? tracks[keys.indexOf(k)] })).filter(({ t }) => t && (isFalse(t, 'IsAvailable') || isFalse(t, 'IsPlayable')));
-  if (bad.length) throw new RoonError(`Not available in Roon (withdrawn or region-locked at the streaming service, or the file is missing), so nothing was changed: ${bad.map(({ k, t }) => `${field(t, 'Title') ?? '?'} (${k})`).join(', ')}. Leave them out, or look for a playable version with roon_versions or roon_search.`, 'invalid');
+  return [...new Set(keys)].map((k) => ({ k, t: newest.get(k) ?? tracks[keys.indexOf(k)] })).filter(({ t }) => t && (isFalse(t, 'IsAvailable') || isFalse(t, 'IsPlayable')));
 }
 
 /** The full album (Library::GetAlbum, also for a Qobuz album outside the library), or null. */

@@ -94,18 +94,21 @@ export async function playPlaylist(key: string, zoneName: string, how: How, shuf
 /** A new playlist of tracks (Playlists::CreatePlaylistFromMediaIds), then read back: is it there, with how many tracks. */
 export async function playlistCreate(name: string, keys: string[]) {
   return withCore(async (c) => {
-    const { service } = allPlaylists(c);
     requirePlayable(c, await findTracks(c, keys), keys);    // do they exist, and play? (an unknown key is an error, not half a playlist)
-    const res = await c.call('Playlists', 'CreatePlaylistFromMediaIds',
-      [{ type: 'Profile', name: 'profile' }, { type: 'string', name: 'name' }, { type: 'string', name: 'description' }, { type: 'bool', name: 'overwrite_on_duplicate_name' },
-       { type: 'IEnumerable<long>', name: 'mediaids' }, { type: 'ResultCallback<Playlist>', name: 'cb_result' }],
-      buildArgs([Arg.ref(profileObject(c).oid), Arg.str(name), Arg.str(''), Arg.bool(false), Arg.collection(keys.map((k) => buildArgs([Arg.long(BigInt(k))])))]), service.oid);
-    if (!res.success) throw new RoonError(`Roon refused the playlist (${res.status})`);
-    const end = Date.now() + 3000; let made: Any;
-    while (Date.now() < end && !(made = allPlaylists(c).list.find((p) => field(p, 'Name') === name))) await wait(100);
-    if (!made) throw new RoonError('Roon said ok, but the playlist isn\'t there — it may not have been made');
-    return { ok: true, name, key: playlistKey(made), tracks: field(made, 'TrackCount') ?? keys.length };
+    return createPlaylist(c, name, keys);
   });
+}
+export async function createPlaylist(c: C, name: string, keys: string[]) {
+  const { service } = allPlaylists(c);
+  const res = await c.call('Playlists', 'CreatePlaylistFromMediaIds',
+    [{ type: 'Profile', name: 'profile' }, { type: 'string', name: 'name' }, { type: 'string', name: 'description' }, { type: 'bool', name: 'overwrite_on_duplicate_name' },
+     { type: 'IEnumerable<long>', name: 'mediaids' }, { type: 'ResultCallback<Playlist>', name: 'cb_result' }],
+    buildArgs([Arg.ref(profileObject(c).oid), Arg.str(name), Arg.str(''), Arg.bool(false), Arg.collection(keys.map((k) => buildArgs([Arg.long(BigInt(k))])))]), service.oid);
+  if (!res.success) throw new RoonError(`Roon refused the playlist (${res.status})`);
+  const end = Date.now() + 3000; let made: Any;
+  while (Date.now() < end && !(made = allPlaylists(c).list.find((p) => field(p, 'Name') === name))) await wait(100);
+  if (!made) throw new RoonError('Roon said ok, but the playlist isn\'t there — it may not have been made');
+  return { ok: true, name, key: playlistKey(made), tracks: field(made, 'TrackCount') ?? keys.length };
 }
 
 // ---- favourites, Listen Later, the library ----
