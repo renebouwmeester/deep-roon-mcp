@@ -396,7 +396,16 @@ export async function bio(key: string, max: number, wiki: boolean) {
 }
 
 /** The discography: an artist's main albums at Qobuz or TIDAL (<Service>::GetPerformerMainAlbumLites), oldest first. */
-export async function discography(key: string, wanted?: Service) {
+/** A row of a discography without what the page already says: the kind, the service, the artist, and "main" as the album
+ *  type. Genres and popularity only on request: on 130 albums they were a quarter of the answer (2 Jan 2027). */
+export function discographyRow(row: Any, artist: string, details: boolean): Any {
+  const { kind: _kind, source: _source, ...r } = row;
+  if (r.artist === artist) delete r.artist;
+  if (r.album_type === 'main') delete r.album_type;
+  if (!details) { delete r.genres; delete r.popularity; }
+  return r;
+}
+export async function discography(key: string, wanted?: Service, details = false) {
   return withCore(async (c) => {
     const { service, o: q } = streaming(c, wanted);
     const pv = await performer(c, key);
@@ -413,7 +422,7 @@ export async function discography(key: string, wanted?: Service) {
     const n = field(p, 'MainPerformerAlbumCount'); if (typeof n === 'number') artist.albums_in_library = n;
     const from = field(p, 'BirthPlace'); if (from) artist.from = from;
     const img = imageKey(c, p, 'Photo') ?? imageKey(c, p, 'Avatar'); if (img) artist.image = img;
-    return { service: SERVICE_NAME[service], artist, albums };
+    return { service: SERVICE_NAME[service], artist, albums: albums.map((r) => discographyRow(r, String(artist.name), details)) };
   });
 }
 

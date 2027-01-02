@@ -197,7 +197,7 @@ The same settings as environment variables: `ROON_HOST` (the Core's address, emp
 by name, empty = the first; see below), `DEEP_ROON_TOOLS` (see below; `essentials` for the seventeen essential tools),
 `DEEP_ROON_INTERNAL=off`, `DEEP_ROON_READ_ONLY=library` (nothing changes the library; playing works) or `DEEP_ROON_READ_ONLY=all`
 (Deep Roon only looks: no playing, queueing or zone changes either; any other value except `off` means `library`), `DEEP_ROON_PLAYLIST_EDIT=1` (the playlist edits),
-`DEEP_ROON_NAME` (the name Roon lists under Settings › Extensions, to tell two copies apart, for example `Deep Roon MCP (server)`; empty = `Deep Roon MCP`), `DEEP_ROON_HTTP` and `DEEP_ROON_KEY` (see [Over HTTP](#over-http)). Leave out what you don't need. VS Code calls the block `"servers"` instead of `"mcpServers"`.
+`DEEP_ROON_NAME` (the name Roon lists under Settings › Extensions, to tell two copies apart, for example `Deep Roon MCP (server)`; empty = `Deep Roon MCP`), `DEEP_ROON_IMAGE_URLS=1` (a cover's full address on every row, for an app that needs it), `DEEP_ROON_HTTP` and `DEEP_ROON_KEY` (see [Over HTTP](#over-http)). Leave out what you don't need. VS Code calls the block `"servers"` instead of `"mcpServers"`.
 
 **Filtering tools with `DEEP_ROON_TOOLS`.** Leave it unset (or `all`, `off`, `false`, `0`, `no`) for all tools, or give a
 comma-separated list of built-in groups and/or individual tools:
@@ -280,12 +280,12 @@ status; it holds no secrets).
 - Track artists: a track's `artist` is its album's artist (on a compilation that is often "Various Artists"). Where the
   track's own main artist differs, it comes as `track_artist` — in search, `roon_tracks`, albums, playlists, the queue
   and what plays now. Roon keeps it in the track's credits.
-- Covers: every `image` key comes with an `image_url` to load it from your Core. Roon has two kinds of image keys that
-  aren't interchangeable. Deep Roon reads Roon's internal library, so most keys are internal ones (short, like
-  `doicaaaa`): the Core serves them at `http://<core>:9330/image/<key>.jpg`, or scaled at `/image/<key>.300.jpg` (any
-  width). The zones (`roon_now_playing`) come from Roon's official extension API, whose keys (long hex) are served at
-  `/api/image/<key>?scale=fit&width=600&height=600` — except a box set's `disc.image`, an internal key. The URL uses the Core's address as Deep Roon sees it — when Deep
-  Roon runs on the Core's own machine that is `127.0.0.1`; from another device, put the Core's IP there.
+- Covers: a row's `image` is the key of its cover, and the answer says once, in `image_url_template`, where to load it from
+  your Core: put the key in place of `{image}`. For a smaller picture, `/image/<key>.300.jpg` (any width). What plays in the
+  zones (`roon_now_playing`) comes from Roon's official extension API, whose keys (long hex) live somewhere else; those
+  carry their own `image_url`. Set `DEEP_ROON_IMAGE_URLS=1` to get an `image_url` beside every key, as before 0.5.26. The
+  address is the Core's as Deep Roon sees it — when Deep Roon runs on the Core's own machine that is `127.0.0.1`; from
+  another device, put the Core's IP there.
 - The log goes to stderr (your MCP client keeps it).
 - At the start it asks GitHub once whether a newer release is out (`DEEP_ROON_NO_UPDATE_CHECK=1` turns that off). Nothing
   else leaves your network except what your client sends to its model.

@@ -4,22 +4,7 @@ import { RoonError } from '../core/session';
 import { log } from '../core/log';
 import { updateNotice } from '../core/status';
 import { coreWeb } from '../core/official';
-
-/** A ready-to-load cover URL next to every image key (0.4.8, a forum tester: "how would I render the artwork from
- *  the Deep Roon image reference?"). Roon has two kinds of keys on the same port: the official API's (32+ hex, from the
- *  zone feed) at /api/image/<key>, and the internal library's (e.g. "doicaaaa") at /image/<key>.jpg — not
- *  interchangeable. `image` → `image_url`, `images` → `image_urls`; an `image_url` that is already there (a radio
- *  logo) stays. */
-function withImageUrls(v: unknown, base: string): unknown {
-  if (Array.isArray(v)) return v.map((x) => withImageUrls(x, base));
-  if (!v || typeof v !== 'object') return v;
-  const url = (k: string) => (/^[0-9a-f]{32,}$/.test(k) ? `${base}/api/image/${k}?scale=fit&width=600&height=600` : `${base}/image/${k}.jpg`);
-  const o: Record<string, unknown> = {};
-  for (const [k, x] of Object.entries(v as Record<string, unknown>)) o[k] = withImageUrls(x, base);
-  if (typeof o.image === 'string' && o.image && o.image_url === undefined) o.image_url = url(o.image);
-  if (Array.isArray(o.images) && o.image_urls === undefined) o.image_urls = (o.images as unknown[]).filter((k): k is string => typeof k === 'string').map(url);
-  return o;
-}
+import { withImageUrls } from '../core/image-urls';
 
 /** Drops undefined values, so answers stay short. */
 const compact = (_k: string, v: unknown) => (v === undefined ? undefined : typeof v === 'bigint' ? v.toString() : v);

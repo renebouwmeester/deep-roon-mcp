@@ -21,7 +21,7 @@ export function registerReadTools(server: McpServer, internal = true): void {
   const reg = ((name: string, cfg: unknown, cb: unknown) => (R(name) ? (server.registerTool as Function).call(server, name, cfg, cb) : undefined)) as typeof server.registerTool;
   reg('roon_search', {
     title: 'Search Roon',
-    description: 'Search Roon — the user\'s Roon library and the catalogues of the streaming services signed in (Qobuz, TIDAL) at once; each row says its `source` (library, Qobuz, TIDAL). Rows carry `image`, the key of the cover, and `image_url`, where the Core serves it (for clients that draw; a chat shows covers with roon_cover). Deep Roon\'s keys are Roon\'s internal ones (/image/<key>.jpg, scaled /image/<key>.300.jpg), not the official API\'s (roon_now_playing; /api/image/<key>) — `image_url` always has the right one. Returns albums (with format, e.g. FLAC 96kHz 24bit), artists and tracks. `kind` narrows to album, track or artist — use `kind: "track"` with the song title (and artist) to find one specific track; a broad query without `kind` can fill up with artists. Albums and tracks carry a `key` for `roon_album`; artists carry a `key` for `roon_artist` and `roon_bio`. Albums say their `year`, and `in_library` when the user has them in Roon. Keys stay valid between calls.',
+    description: 'Search Roon — the user\'s Roon library and the catalogues of the streaming services signed in (Qobuz, TIDAL) at once; each row says its `source` (library, Qobuz, TIDAL). Rows carry `image`, the key of the cover; for clients that draw, `image_url_template` says once where the Core serves it (a chat shows covers with roon_cover). Returns albums (with format, e.g. FLAC 96kHz 24bit), artists and tracks. `kind` narrows to album, track or artist — use `kind: "track"` with the song title (and artist) to find one specific track; a broad query without `kind` can fill up with artists. Albums and tracks carry a `key` for `roon_album`; artists carry a `key` for `roon_artist` and `roon_bio`. Albums say their `year`, and `in_library` when the user has them in Roon. Keys stay valid between calls.',
     inputSchema: { query: z.string().min(1), kind: z.enum(['album', 'track', 'artist']).optional(), limit: limit(100, 30) },
     annotations: READ,
   }, ({ query, kind, limit: n }) => run(() => lib.search(query, n ?? 30, kind)));
@@ -81,10 +81,10 @@ export function registerReadTools(server: McpServer, internal = true): void {
 
   reg('roon_artist', {
     title: 'Discography',
-    description: 'An artist\'s discography in Roon: the main albums Qobuz (or, with `service: "tidal"`, TIDAL) has, oldest first, each with year, format and a `key` for `roon_album`. The artist `key` comes from roon_search (`kind: "artist"`) or from the `artists` of roon_album. Use this for "the album before/after …", "their debut", "what else did they make" — don\'t answer discography questions from memory. The year is the original release where Roon knows it; reissues and compilations are in the list too.',
-    inputSchema: { key: z.string().describe('An artist key.'), service },
+    description: 'An artist\'s discography in Roon: the main albums Qobuz (or, with `service: "tidal"`, TIDAL) has, oldest first, each with year, format, label and a `key` for `roon_album`; `artist` only where it isn\'t just this artist, `album_type` only where it isn\'t a main release. `details: true` adds genres and popularity. The artist `key` comes from roon_search (`kind: "artist"`) or from the `artists` of roon_album. Use this for "the album before/after …", "their debut", "what else did they make" — don\'t answer discography questions from memory. The year is the original release where Roon knows it; reissues and compilations are in the list too.',
+    inputSchema: { key: z.string().describe('An artist key.'), service, details: z.boolean().optional() },
     annotations: READ,
-  }, ({ key, service: sv }) => run(() => lib.discography(key, sv)));
+  }, ({ key, service: sv, details }) => run(() => lib.discography(key, sv, details === true)));
 
   reg('roon_zones', {
     title: 'Roon zones',
